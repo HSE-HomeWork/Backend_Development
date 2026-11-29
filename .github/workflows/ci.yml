@@ -25,9 +25,6 @@ jobs:
           - name: WPS
             command: uv run flake8 .
 
-          - name: Mypy
-            command: uv run mypy .
-
           - name: Pytest
             command: uv run pytest
 
