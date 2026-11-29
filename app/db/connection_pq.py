@@ -28,7 +28,9 @@ async def lifespan_postgres_pool(
     dsn = f"postgresql://{user}:{password}@{host}:{port}/{database}"
 
     pool: asyncpg.Pool = await asyncpg.create_pool(
-        min_size=MIN_SIZE, max_size=MAX_SIZE, dsn=dsn, t
+        min_size=MIN_SIZE,
+        max_size=MAX_SIZE,
+        dsn=dsn,
     )
 
     app.state.pool = pool
