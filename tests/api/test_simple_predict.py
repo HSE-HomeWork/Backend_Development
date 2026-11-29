@@ -44,7 +44,7 @@ async def test_simple_predict(
     case: tuple[bool, int, bool],
 ) -> None:
     """Проверяет все комбинации предсказания."""
-    verified, images_qty, expected = case
+    verified, expected = case
 
     await pool.execute(
         """
@@ -55,12 +55,11 @@ async def test_simple_predict(
         verified,
         announcement_data.user_id,
     )
-
-    data = announcement_data.model_copy(
-        update={"images_qty": images_qty},
+    announcement = await announcement_repository.create(
+        announcement_data.model_copy(
+            update={"images_qty": case.images_qty},
+        ),
     )
-
-    announcement = await announcement_repository.create(data)
 
     response = await client.get(
         "/simple_predict",
