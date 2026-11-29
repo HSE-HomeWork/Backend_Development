@@ -7,15 +7,15 @@
 Нет….
 """  # noqa: D205, RUF002
 
-from models.announcements import (
+from app.models.announcements import (
     AnnouncementCreateModel,
     AnnouncementModel,
 )
-from models.constants import MAX_NAME_LENGTH
-from models.prediction import (
+from app.models.constants import MAX_NAME_LENGTH
+from app.models.prediction import (
     PredictionData,
 )
-from models.user import UserCreateModel, UserModel
+from app.models.user import UserCreateModel, UserModel
 
 __all__ = (
     "MAX_NAME_LENGTH",

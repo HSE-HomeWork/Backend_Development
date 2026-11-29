@@ -3,16 +3,16 @@
 from dataclasses import dataclass
 
 import asyncpg
-from repository.exceptions import (
-    RecordCreationError,
-    RecordNotFoundError,
-    RecordRequirementNotFoundError,
-)
 
 from app.models import (
     AnnouncementCreateModel,
     AnnouncementModel,
     PredictionData,
+)
+from app.repository.exceptions import (
+    RecordCreationError,
+    RecordNotFoundError,
+    RecordRequirementNotFoundError,
 )
 
 
