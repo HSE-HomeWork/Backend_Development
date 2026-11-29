@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 import asyncpg
-from repository.exceptions import (
+from app.repository.exceptions import (
     RecordCreationError,
     RecordNotFoundError,
 )

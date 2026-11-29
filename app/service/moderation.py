@@ -1,6 +1,6 @@
 """Сервисный слой для модерации."""
 
-from repository.announcements import (
+from app.repository.announcements import (
     AnnonceRepository,
 )
 

@@ -2,9 +2,9 @@
 
 from typing import Annotated
 
-from api.dependencies import get_announcement_repository
+from app.api.dependencies import get_announcement_repository
 from fastapi import APIRouter, Depends, Query
-from repository.announcements import (
+from app.repository.announcements import (
     AnnonceRepository,
 )
 

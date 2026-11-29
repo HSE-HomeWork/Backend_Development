@@ -4,7 +4,7 @@ from typing import Annotated
 
 from asyncpg import Pool
 from fastapi import Depends, Request
-from repository.announcements import (
+from app.repository.announcements import (
     AnnoncePostgresStorage,
     AnnonceRepository,
 )
