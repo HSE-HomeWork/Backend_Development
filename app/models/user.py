@@ -4,7 +4,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from app.models import MAX_NAME_LENGTH
+from app.models.constants import MAX_NAME_LENGTH
 
 
 class UserCreateModel(BaseModel):
