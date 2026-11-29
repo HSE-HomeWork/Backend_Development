@@ -153,7 +153,7 @@ async def client(
     pool: Pool,
     monkeypatch: pytest.MonkeyPatch,
 ) -> AsyncGenerator[AsyncClient]:
-    """HTTP-клиент приложения с тестовой БД."""
+    """HTTP-клиент приложения над тестовой БД."""
     postgres = migrations
 
     monkeypatch.setenv("POSTGRES_USER", postgres.username)

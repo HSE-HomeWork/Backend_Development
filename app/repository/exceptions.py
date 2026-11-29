@@ -9,6 +9,7 @@ class DatabaseError(Exception):
     info: ClassVar[str] = "Ошибка базы данных"
 
     def __init__(self) -> None:
+        """Переопределяем инициализацию, добавляя читаемость."""
         super().__init__(self.info)
 
 
