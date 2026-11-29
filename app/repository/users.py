@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 
 import asyncpg
-from asyncpg import Pool
 from models import UserCreateModel, UserModel
 from repository.exceptions import (
     RecordCreationError,
@@ -15,7 +14,7 @@ from repository.exceptions import (
 class UserPostgresStorage:
     """Прямые обращения к БД."""
 
-    pool: Pool
+    pool: asyncpg.Pool
 
     async def insert(
         self,

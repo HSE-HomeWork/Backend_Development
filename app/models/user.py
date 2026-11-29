@@ -2,14 +2,19 @@
 
 from datetime import datetime
 
+from models import MAX_NAME_LENGTH
 from pydantic import BaseModel, Field
 
 
 class UserCreateModel(BaseModel):
     """Модель под создание."""
 
-    first_name: str = Field(min_length=1, max_length=120)
-    last_name: str = Field(min_length=1, max_length=120)
+    first_name: str = Field(
+        min_length=1, max_length=MAX_NAME_LENGTH
+    )
+    last_name: str = Field(
+        min_length=1, max_length=MAX_NAME_LENGTH
+    )
 
 
 class UserModel(UserCreateModel):

@@ -14,9 +14,11 @@ from models.announcements import (
     AnnouncementCreateModel,
     AnnouncementModel,
 )
+from models.constants import MAX_NAME_LENGTH
 from models.user import UserCreateModel, UserModel
 
 __all__ = (
+    "MAX_NAME_LENGTH",
     "AnnouncementCreateModel",
     "AnnouncementModel",
     "PredictionData",

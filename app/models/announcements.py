@@ -2,6 +2,7 @@
 
 from datetime import datetime
 
+from models import MAX_NAME_LENGTH
 from pydantic import BaseModel, Field
 
 
@@ -9,7 +10,7 @@ class AnnouncementCreateModel(BaseModel):
     """Под создание."""
 
     user_id: int = Field(gt=0)
-    name: str = Field(min_length=1, max_length=120)
+    name: str = Field(min_length=1, max_length=MAX_NAME_LENGTH)
     description: str
     category: int
     images_qty: int = Field(ge=0)

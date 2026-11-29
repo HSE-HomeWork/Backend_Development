@@ -3,14 +3,12 @@
 from dataclasses import dataclass
 
 import asyncpg
-from asyncpg import Pool
 from models import (
     AnnouncementCreateModel,
     AnnouncementModel,
     PredictionData,
 )
 from repository.exceptions import (
-    RecordCreationError,
     RecordNotFoundError,
     RecordRequirementNotFoundError,
 )
@@ -20,7 +18,7 @@ from repository.exceptions import (
 class AnnoncePostgresStorage:
     """Прямые обращения к БД."""
 
-    pool: Pool
+    pool: asyncpg.Pool
 
     async def insert(
         self,
@@ -46,12 +44,11 @@ class AnnoncePostgresStorage:
                 category,
                 images_qty,
             )
-            if raw is None:
-                raise RecordCreationError
         except asyncpg.ForeignKeyViolationError as exc:
             raise RecordRequirementNotFoundError from exc
-        else:
-            return raw
+        if raw is None:
+            raise RecordCreationError
+        return raw
 
     async def select(self, announce_id: int) -> asyncpg.Record:
         """Вытянуть одно объявление."""
@@ -60,12 +57,9 @@ class AnnoncePostgresStorage:
             FROM announcements
             WHERE id = $1::INTEGER
         """
-
         row = await self.pool.fetchrow(query, announce_id)
-
         if row is None:
             raise RecordNotFoundError
-
         return row
 
     async def check_predictable(
