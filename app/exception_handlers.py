@@ -1,5 +1,7 @@
 """Обработчики исключений приложения."""
 
+from types import MappingProxyType
+
 from fastapi import Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -10,10 +12,12 @@ from app.repository.exceptions import (
     RecordRequirementNotFoundError,
 )
 
-DATABASE_ERROR_STATUSES = {
-    RecordNotFoundError: status.HTTP_404_NOT_FOUND,
-    RecordRequirementNotFoundError: status.HTTP_409_CONFLICT,
-}
+DATABASE_ERROR_STATUSES = MappingProxyType(
+    {
+        RecordNotFoundError: status.HTTP_404_NOT_FOUND,
+        RecordRequirementNotFoundError: status.HTTP_409_CONFLICT,
+    }
+)
 
 
 async def validation_exception_handler(
