@@ -4,9 +4,9 @@ import asyncio
 from unittest.mock import AsyncMock
 
 import pytest
+from fastapi import status
 from fastapi.testclient import TestClient
 
-from app.exception_handlers import BAD_REQUEST
 from app.main import app
 from app.service import moderation as moderation_service
 
@@ -14,8 +14,6 @@ Payload = dict[str, int | bool | str]
 
 client = TestClient(app)
 
-SUCCESSFUL_RESPONSE = 200
-SERVER_ERROR = 500
 
 VALID_PAYLOAD: Payload = {
     "seller_id": 1,
@@ -76,7 +74,7 @@ def test_predict_endpoint(
 
     response = client.post("/predict", json=payload)
 
-    assert response.status_code == SUCCESSFUL_RESPONSE
+    assert response.status_code == status.HTTP_200_OK
     assert response.json() is expected
     mock.assert_awaited_once()
 
@@ -97,7 +95,7 @@ def test_predict_validation(payload: Payload) -> None:
     """Проверяет валидацию входных данных API."""
     response = client.post("/predict", json=payload)
 
-    assert response.status_code == BAD_REQUEST
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
 
 
 def test_predict_service_error(
@@ -113,4 +111,7 @@ def test_predict_service_error(
     )
     response = test_client.post("/predict", json=VALID_PAYLOAD)
 
-    assert response.status_code == SERVER_ERROR
+    assert (
+        response.status_code
+        == status.HTTP_500_INTERNAL_SERVER_ERROR
+    )
