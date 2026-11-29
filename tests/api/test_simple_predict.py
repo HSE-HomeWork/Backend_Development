@@ -1,5 +1,7 @@
 """Тесты обработчика simple_predict."""
 
+from typing import NamedTuple
+
 import pytest
 from asyncpg import Pool
 from fastapi import status
@@ -9,13 +11,29 @@ from app.models import AnnouncementCreateModel
 from app.repository.announcements import AnnonceRepository
 
 
+class PredictionCase(NamedTuple):
+    """Сценарий проверки предсказания."""
+
+    verified: bool
+    images_qty: int
+    expected: bool
+
+
 @pytest.mark.parametrize(
     "case",
     [
-        (True, 0, True),
-        (True, 3, True),
-        (False, 3, True),
-        (False, 0, False),
+        PredictionCase(
+            verified=True, images_qty=0, expected=True
+        ),
+        PredictionCase(
+            verified=True, images_qty=3, expected=True
+        ),
+        PredictionCase(
+            verified=False, images_qty=3, expected=True
+        ),
+        PredictionCase(
+            verified=False, images_qty=0, expected=False
+        ),
     ],
 )
 async def test_simple_predict(

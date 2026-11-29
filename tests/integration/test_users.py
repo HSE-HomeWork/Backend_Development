@@ -15,14 +15,16 @@ async def test_create_user(
     result = await user_repository.create(user_data)
 
     assert result.id > 0
-    assert result.first_name == user_data.first_name
-    assert result.last_name == user_data.last_name
+    assert (
+        result.model_dump(
+            include={"first_name", "last_name"},
+        )
+        == user_data.model_dump()
+    )
     assert result.is_verified is False
     assert result.violations_qty == 0
 
-    stored_user = await user_repository.read_by_id(
-        result.id,
-    )
+    stored_user = await user_repository.read_by_id(result.id)
 
     assert stored_user == result
 

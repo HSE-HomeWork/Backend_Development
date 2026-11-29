@@ -20,15 +20,14 @@ async def test_create_announcement(
     )
 
     assert result.id > 0
-    assert result.user_id == announcement_data.user_id
-    assert result.name == announcement_data.name
-    assert result.description == announcement_data.description
-    assert result.category == announcement_data.category
-    assert result.images_qty == announcement_data.images_qty
-
-    stored = await announcement_repository.read_by_id(
-        result.id,
+    assert (
+        result.model_dump(
+            exclude={"id", "created_at"},
+        )
+        == announcement_data.model_dump()
     )
+
+    stored = await announcement_repository.read_by_id(result.id)
 
     assert stored == result
 
