@@ -107,11 +107,10 @@ def test_predict_service_error(
     mock = AsyncMock(side_effect=RuntimeError("Internal error"))
     monkeypatch.setattr(moderation_service, "predict", mock)
 
-    with TestClient(
-        app, raise_server_exceptions=False
-    ) as test_client:
-        response = test_client.post(
-            "/predict", json=VALID_PAYLOAD
-        )
+    test_client = TestClient(
+        app,
+        raise_server_exceptions=False,
+    )
+    response = test_client.post("/predict", json=VALID_PAYLOAD)
 
     assert response.status_code == SERVER_ERROR

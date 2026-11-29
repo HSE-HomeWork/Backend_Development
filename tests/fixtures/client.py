@@ -7,7 +7,7 @@ import pytest_asyncio
 from asgi_lifespan import LifespanManager
 from asyncpg import Pool
 from httpx import ASGITransport, AsyncClient
-from testcontainers.postgres import PostgresContainer
+from testcontainers.community.postgres import PostgresContainer
 
 from app.main import create_app
 from settings import get_settings
