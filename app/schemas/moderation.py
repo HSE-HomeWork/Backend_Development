@@ -18,4 +18,4 @@ class AnnoncePredict(BaseModel):
 class AnnonceId(BaseModel):
     """DTO под ручку третьего задания."""
 
-    item_id: int = Field(ge=0)
+    item_id: int = Field(gt=0)

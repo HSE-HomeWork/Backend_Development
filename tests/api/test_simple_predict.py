@@ -41,18 +41,16 @@ async def test_simple_predict(
     pool: Pool,
     announcement_repository: AnnonceRepository,
     announcement_data: AnnouncementCreateModel,
-    case: tuple[bool, int, bool],
+    case: PredictionCase,
 ) -> None:
     """Проверяет все комбинации предсказания."""
-    verified, expected = case
-
     await pool.execute(
         """
         UPDATE users
         SET is_verified = $1
         WHERE id = $2
         """,
-        verified,
+        case.verified,
         announcement_data.user_id,
     )
     announcement = await announcement_repository.create(
@@ -67,7 +65,7 @@ async def test_simple_predict(
     )
 
     assert response.status_code == status.HTTP_200_OK
-    assert response.json() is expected
+    assert response.json() is case.expected
 
 
 async def test_simple_predict_not_found(
