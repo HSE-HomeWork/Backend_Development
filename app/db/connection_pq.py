@@ -19,23 +19,14 @@ async def lifespan_postgres_pool(
     """Создаём пулл к Postgre."""
     settings = get_settings()
 
-    user = settings.postgres_user
-    password = settings.postgres_password
-    database = settings.postgres_db
-    host = settings.postgres_host
-    port = settings.postgres_port
-
-    dsn = f"postgresql://{user}:{password}@{host}:{port}/{database}"
-
-    pool: asyncpg.Pool = await asyncpg.create_pool(
-        min_size=MIN_SIZE,
-        max_size=MAX_SIZE,
-        dsn=dsn,
-    )
-
-    app.state.pool = pool
-
-    try:
+    async with asyncpg.create_pool(
+        host=settings.postgres_host,
+        port=settings.postgres_port,
+        user=settings.postgres_user,
+        password=settings.postgres_password,
+        database=settings.postgres_db,
+        min_size=2,
+        max_size=10,
+    ) as pool:
+        app.state.pool = pool
         yield
-    finally:
-        await pool.close()
