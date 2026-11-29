@@ -2,12 +2,12 @@
 
 from typing import Annotated
 
-from app.api.dependencies import get_announcement_repository
 from fastapi import APIRouter, Depends, Query
+
+from app.api.dependencies import get_announcement_repository
 from app.repository.announcements import (
     AnnonceRepository,
 )
-
 from app.schemas import AnnonceId, AnnoncePredict
 from app.service import moderation as moderation_service
 
