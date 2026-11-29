@@ -3,11 +3,12 @@
 from dataclasses import dataclass
 
 import asyncpg
-from models import UserCreateModel, UserModel
 from repository.exceptions import (
     RecordCreationError,
     RecordNotFoundError,
 )
+
+from app.models import UserCreateModel, UserModel
 
 
 @dataclass(frozen=True)

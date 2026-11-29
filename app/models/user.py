@@ -2,8 +2,9 @@
 
 from datetime import datetime
 
-from models import MAX_NAME_LENGTH
 from pydantic import BaseModel, Field
+
+from app.models import MAX_NAME_LENGTH
 
 
 class UserCreateModel(BaseModel):
