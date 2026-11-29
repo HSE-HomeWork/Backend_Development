@@ -1,10 +1,10 @@
 """Тут находится основной файл приложения."""
 
-from app.db import lifespan_postgres_pool
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 
 from app.api.router import router as main_router
+from app.db import lifespan_postgres_pool
 from app.exception_handlers import validation_exception_handler
 
 
