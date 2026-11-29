@@ -9,6 +9,7 @@ from models import (
     PredictionData,
 )
 from repository.exceptions import (
+    RecordCreationError,
     RecordNotFoundError,
     RecordRequirementNotFoundError,
 )
