@@ -1,8 +1,14 @@
 """Роутинг приложения пользователей."""
 
-from fastapi import APIRouter
+from typing import Annotated
 
-from app.schemas import AnnoncePredict
+from api.dependencies import get_announcement_repository
+from fastapi import APIRouter, Depends, Query
+from repository.announcements import (
+    AnnonceRepository,
+)
+
+from app.schemas import AnnonceId, AnnoncePredict
 from app.service import moderation as moderation_service
 
 router = APIRouter()
@@ -14,4 +20,19 @@ async def predict(user_in: AnnoncePredict) -> bool:
     return await moderation_service.predict(
         verify=user_in.is_verified_seller,
         image_number=user_in.images_qty,
+    )
+
+
+@router.get("/simple_predict")
+async def simple_predict(
+    params: Annotated[AnnonceId, Query()],
+    repository: Annotated[
+        AnnonceRepository,
+        Depends(get_announcement_repository),
+    ],
+) -> bool:
+    """Предсказание по id объвления."""
+    return await moderation_service.simple_predict(
+        announce_id=params.item_id,
+        repository=repository,
     )

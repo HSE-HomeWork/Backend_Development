@@ -13,3 +13,9 @@ class AnnoncePredict(BaseModel):
     description: str
     category: int
     images_qty: int = Field(ge=0)
+
+
+class AnnonceId(BaseModel):
+    """DTO под ручку третьего задания."""
+
+    item_id: int = Field(ge=0)

@@ -1,0 +1,132 @@
+"""Ручки к бд для объеявлений."""
+
+from dataclasses import dataclass
+
+import asyncpg
+from asyncpg import Pool
+from models import (
+    AnnouncementCreateModel,
+    AnnouncementModel,
+    PredictionData,
+)
+from repository.exceptions import (
+    RecordCreationError,
+    RecordNotFoundError,
+    RecordRequirementNotFoundError,
+)
+
+
+@dataclass(frozen=True)
+class AnnoncePostgresStorage:
+    """Прямые обращения к БД."""
+
+    pool: Pool
+
+    async def insert(
+        self,
+        user_id: int,
+        name: str,
+        category: int,
+        images_qty: int,
+        description: str = "",
+    ) -> asyncpg.Record:
+        """Добавить объявление в таблицу."""
+        query = """
+            INSERT INTO  announcements (name, user_id,
+            description, category,images_qty)
+            VALUES ($1, $2, $3, $4, $5)
+            RETURNING *
+        """
+        try:
+            raw = await self.pool.fetchrow(
+                query,
+                name,
+                user_id,
+                description,
+                category,
+                images_qty,
+            )
+            if raw is None:
+                raise RecordCreationError
+        except asyncpg.ForeignKeyViolationError as exc:
+            raise RecordRequirementNotFoundError from exc
+        else:
+            return raw
+
+    async def select(self, announce_id: int) -> asyncpg.Record:
+        """Вытянуть одно объявление."""
+        query = """
+            SELECT *
+            FROM announcements
+            WHERE id = $1::INTEGER
+        """
+
+        row = await self.pool.fetchrow(query, announce_id)
+
+        if row is None:
+            raise RecordNotFoundError
+
+        return row
+
+    async def check_predictable(
+        self, announce_id: int
+    ) -> asyncpg.Record:
+        """Вытянуть юзера по объявлению."""
+        query = """
+            SELECT u.is_verified, a.images_qty
+            FROM users u
+            JOIN announcements a ON a.user_id = u.id
+            WHERE a.id = $1::INTEGER
+        """
+
+        row = await self.pool.fetchrow(query, announce_id)
+
+        if row is None:
+            raise RecordNotFoundError
+
+        return row
+
+
+@dataclass(frozen=True)
+class AnnonceRepository:
+    """Верхнеуровневая работа над БД."""
+
+    announce_storage: AnnoncePostgresStorage
+
+    async def create(
+        self,
+        announce: AnnouncementCreateModel,
+    ) -> AnnouncementModel:
+        """Запись объявления в БД."""
+        raw_announce = await self.announce_storage.insert(
+            name=announce.name,
+            user_id=announce.user_id,
+            description=announce.description,
+            category=announce.category,
+            images_qty=announce.images_qty,
+        )
+        return AnnouncementModel.model_validate(
+            dict(raw_announce)
+        )
+
+    async def read_by_id(
+        self, announce_id: int
+    ) -> AnnouncementModel:
+        """Вытянуть по id."""
+        raw_announce = await self.announce_storage.select(
+            announce_id=announce_id,
+        )
+        return AnnouncementModel.model_validate(
+            dict(raw_announce)
+        )
+
+    async def check_predictable(
+        self, announce_id: int
+    ) -> PredictionData:
+        """По id объявления показать юзера."""
+        raw_announce = (
+            await self.announce_storage.check_predictable(
+                announce_id=announce_id,
+            )
+        )
+        return PredictionData.model_validate(dict(raw_announce))

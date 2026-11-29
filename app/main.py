@@ -1,5 +1,6 @@
 """Тут находится основной файл приложения."""
 
+from db import lifespan_postgres_pool
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 
@@ -9,7 +10,7 @@ from app.exception_handlers import validation_exception_handler
 
 def create_app() -> FastAPI:
     """Создает экземпляр проекта FastAPI."""
-    app = FastAPI()
+    app = FastAPI(lifespan=lifespan_postgres_pool)
 
     app.add_exception_handler(
         RequestValidationError,

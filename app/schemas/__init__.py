@@ -1,5 +1,5 @@
 """Pydantic-схемы проекта."""
 
-from app.schemas.moderation import AnnoncePredict
+from app.schemas.moderation import AnnonceId, AnnoncePredict
 
-__all__ = ("AnnoncePredict",)
+__all__ = ("AnnonceId", "AnnoncePredict")

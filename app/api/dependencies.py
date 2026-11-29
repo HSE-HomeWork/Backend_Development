@@ -1,0 +1,24 @@
+"""Обратиться к пуллу к постгре."""
+
+from typing import Annotated
+
+from asyncpg import Pool
+from fastapi import Depends, Request
+from repository.announcements import (
+    AnnoncePostgresStorage,
+    AnnonceRepository,
+)
+
+
+def get_pool_postgres(request: Request) -> Pool:
+    """Возвращает пулл соединений к Постгрес из FastAPI."""
+    return request.app.state.pool
+
+
+def get_announcement_repository(
+    pool: Annotated[Pool, Depends(get_pool_postgres)],
+) -> AnnonceRepository:
+    """Возвращает готовый модуль репозитория для БД."""
+    return AnnonceRepository(
+        announce_storage=AnnoncePostgresStorage(pool=pool),
+    )
