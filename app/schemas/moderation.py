@@ -1,6 +1,8 @@
-"""DTO для ручки /predict."""
+"""HTTP-схемы модерации объявлений."""
 
 from pydantic import BaseModel, Field
+
+from app.models.tasks import ModerationStatus
 
 
 class AnnoncePredict(BaseModel):
@@ -16,6 +18,13 @@ class AnnoncePredict(BaseModel):
 
 
 class AnnonceId(BaseModel):
-    """DTO под ручку третьего задания."""
+    """Идентификатор объявления."""
 
     item_id: int = Field(gt=0)
+
+
+class TaskDataResponse(BaseModel):
+    """Результат постановки задачи на модерацию."""
+
+    task_id: int
+    status: ModerationStatus

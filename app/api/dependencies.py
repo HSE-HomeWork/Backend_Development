@@ -9,6 +9,7 @@ from app.repository.announcements import (
     AnnoncePostgresStorage,
     AnnonceRepository,
 )
+from app.repository.moderation import ModerationRepository
 
 
 def get_pool_postgres(request: Request) -> Pool:
@@ -23,3 +24,10 @@ def get_announcement_repository(
     return AnnonceRepository(
         announce_storage=AnnoncePostgresStorage(pool=pool),
     )
+
+
+def get_moderation_repository(
+    pool: Annotated[Pool, Depends(get_pool_postgres)],
+) -> ModerationRepository:
+    """Возвращает репозиторий задач модерации."""
+    return ModerationRepository(pool=pool)

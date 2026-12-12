@@ -82,7 +82,8 @@ async def pool(
         finally:
             await connection_pool.execute(
                 """
-                TRUNCATE TABLE announcements, users
+                TRUNCATE TABLE outbox, processed_events,
+                               announcements, users
                 RESTART IDENTITY CASCADE
                 """
             )

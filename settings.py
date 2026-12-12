@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     postgres_password: str
 
     # Kafka
-    kafka_bootstrap: str
+    kafka_bootstrap: str = "localhost:9092"
     kafka_consumer_group: str = "moderation-worker"
 
     model_config = SettingsConfigDict(

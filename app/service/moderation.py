@@ -2,10 +2,10 @@
 
 from uuid import uuid4
 
-from app.models.tasks import TaskDataResponse
 from app.repository.announcements import (
     AnnonceRepository,
 )
+from app.repository.moderation import ModerationRepository
 
 
 async def predict(verify: bool, image_number: int) -> bool:
@@ -28,9 +28,9 @@ async def simple_predict(
 
 
 async def async_predict(
-    item_id: int, repository: AnnonceRepository
-) -> TaskDataResponse:
+    item_id: int, repository: ModerationRepository
+) -> int:
     """Создание задачи для асинхронного предсказания."""
-    return await repository.async_create_task(
+    return await repository.create_task(
         item_id=item_id, event_id=uuid4()
     )

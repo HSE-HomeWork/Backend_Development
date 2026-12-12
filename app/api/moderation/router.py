@@ -4,12 +4,17 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
-from app.api.dependencies import get_announcement_repository
-from app.models.tasks import TaskDataResponse
+from app.api.dependencies import (
+    get_announcement_repository,
+    get_moderation_repository,
+)
+from app.models.tasks import ModerationStatus
 from app.repository.announcements import (
     AnnonceRepository,
 )
+from app.repository.moderation import ModerationRepository
 from app.schemas import AnnonceId, AnnoncePredict
+from app.schemas.moderation import TaskDataResponse
 from app.service import moderation as moderation_service
 
 router = APIRouter()
@@ -41,14 +46,18 @@ async def simple_predict(
 
 @router.post("/async_predict")
 async def async_predict(
-    item_id: AnnonceId,
+    params: AnnonceId,
     repository: Annotated[
-        AnnonceRepository,
-        Depends(get_announcement_repository),
+        ModerationRepository,
+        Depends(get_moderation_repository),
     ],
 ) -> TaskDataResponse:
     """Асинхронное создание задачи для предсказания."""
-    return await moderation_service.async_predict(
-        item_id=item_id.item_id,
+    task_id = await moderation_service.async_predict(
+        item_id=params.item_id,
         repository=repository,
+    )
+    return TaskDataResponse(
+        task_id=task_id,
+        status=ModerationStatus.PENDING,
     )

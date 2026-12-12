@@ -1,4 +1,4 @@
-"""Продюсер для записи в брокер."""
+"""Публикация событий outbox в Kafka."""
 
 import asyncio
 import logging
@@ -8,10 +8,7 @@ from aiokafka.errors import KafkaError  # type: ignore[import-untyped]
 
 from app.db.connection_pq import workers_postgres_pool
 from app.infra.kafka.producer import get_kafka_producer
-from app.repository.outbox import (
-    OutboxPostgresStorage,
-    OutboxRepository,
-)
+from app.repository.outbox import OutboxRepository
 
 BATCH_SIZE = 100
 POLL_INTERVAL_S = 2.5
@@ -38,10 +35,11 @@ async def publish_batch(
         published_ids = []
 
         for event in events:
-            await producer.send_and_wait(
+            # Сохраняем порядок публикации событий одной пачки.
+            await producer.send_and_wait(  # noqa: WPS476
                 event.topic,
                 key=event.key,
-                value=event.payload,
+                value=event.payload.model_dump(mode="json"),
             )
             published_ids.append(event.id)
 
@@ -53,35 +51,33 @@ async def publish_batch(
         return len(published_ids)
 
 
+async def _publish_forever(
+    repository: OutboxRepository, producer: AIOKafkaProducer
+) -> None:
+    while True:
+        published = await publish_batch(
+            repository=repository, producer=producer
+        )
+        if published:
+            logger.info("Опубликовано событий: %s", published)
+        else:
+            await asyncio.sleep(POLL_INTERVAL_S)
+
+
 async def main() -> None:
     """Запускаем цикл, который публикует события в Kafka."""
     async with workers_postgres_pool() as pool:
-        storage = OutboxPostgresStorage(pool=pool)
-        repository = OutboxRepository(storage=storage)
+        repository = OutboxRepository(pool=pool)
 
         while True:
             try:
                 async with get_kafka_producer() as producer:
                     logger.info("Relay запущен")
-
-                    while True:
-                        published = await publish_batch(
-                            repository=repository,
-                            producer=producer,
-                            batch_size=BATCH_SIZE,
-                        )
-
-                        if published == 0:
-                            await asyncio.sleep(POLL_INTERVAL_S)
-                        else:
-                            logger.info(
-                                "Опубликовано событий: %s",
-                                published,
-                            )
+                    await _publish_forever(repository, producer)
 
             except KafkaError as error:
                 logger.warning(
-                    "Kafka недоступна (%s), повтор через %s с",
+                    "Ошибка Kafka (%s), повтор через %s секунд",
                     error,
                     RECONNECT_INTERVAL_S,
                 )
@@ -89,4 +85,5 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
     asyncio.run(main())

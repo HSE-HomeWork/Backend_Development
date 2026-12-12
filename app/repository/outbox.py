@@ -1,18 +1,27 @@
-"""Ручки для relay-я и воркеров."""
+"""Чтение и публикация записей outbox."""
 
-import json
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 import asyncpg
 
-from app.schemas.events import OutboxEvent
+from app.schemas.events import TaskRequestEvent
 
 
 @dataclass(frozen=True)
-class OutboxPostgresStorage:
-    """Прямые обращения к БД."""
+class OutboxEvent:
+    """Запись outbox, ожидающая публикации."""
+
+    id: int
+    topic: str
+    key: str
+    payload: TaskRequestEvent
+
+
+@dataclass(frozen=True)
+class OutboxRepository:
+    """Хранилище записей outbox в PostgreSQL."""
 
     pool: asyncpg.Pool
 
@@ -33,30 +42,35 @@ class OutboxPostgresStorage:
         limit: int,
     ) -> list[OutboxEvent]:
         """Вытянуть готовые задачи."""
-        query = """
+        rows = await connection.fetch(
+            """
             SELECT id, topic, key, payload
             FROM outbox
             WHERE published_at IS NULL
             ORDER BY id
             LIMIT $1
             FOR UPDATE SKIP LOCKED
-        """
-
-        rows = await connection.fetch(query, limit)
+            """,
+            limit,
+        )
 
         events = []
         for row in rows:
             payload = row["payload"]
 
             if isinstance(payload, str):
-                payload = json.loads(payload)
+                event = TaskRequestEvent.model_validate_json(
+                    payload
+                )
+            else:
+                event = TaskRequestEvent.model_validate(payload)
 
             events.append(
                 OutboxEvent(
                     id=row["id"],
                     topic=row["topic"],
                     key=row["key"],
-                    payload=payload,
+                    payload=event,
                 )
             )
 
@@ -78,40 +92,3 @@ class OutboxPostgresStorage:
         """
 
         await connection.execute(query, ids)
-
-
-@dataclass(frozen=True)
-class OutboxRepository:
-    """Верхнеуровневая работа с Outbox."""
-
-    storage: OutboxPostgresStorage
-
-    @asynccontextmanager
-    async def transaction(
-        self,
-    ) -> AsyncGenerator[asyncpg.Connection]:
-        """Открываем транзакцию."""
-        async with self.storage.transaction() as connection:
-            yield connection
-
-    async def select_unpublished_for_update(
-        self,
-        connection: asyncpg.Connection,
-        limit: int,
-    ) -> list[OutboxEvent]:
-        """Вытянуть готовые задачи списком."""
-        return await self.storage.select_unpublished_for_update(
-            connection=connection,
-            limit=limit,
-        )
-
-    async def mark_published(
-        self,
-        connection: asyncpg.Connection,
-        ids: list[int],
-    ) -> None:
-        """Отмечаем события опубликованными."""
-        await self.storage.mark_published(
-            connection=connection,
-            ids=ids,
-        )
