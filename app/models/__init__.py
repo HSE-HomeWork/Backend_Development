@@ -15,6 +15,7 @@ from app.models.constants import MAX_NAME_LENGTH
 from app.models.prediction import (
     PredictionData,
 )
+from app.models.tasks import TaskDataResponse, TaskRequestEvent
 from app.models.user import UserCreateModel, UserModel
 
 __all__ = (
@@ -22,6 +23,8 @@ __all__ = (
     "AnnouncementCreateModel",
     "AnnouncementModel",
     "PredictionData",
+    "TaskDataResponse",
+    "TaskRequestEvent",
     "UserCreateModel",
     "UserModel",
 )

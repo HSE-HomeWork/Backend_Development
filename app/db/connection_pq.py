@@ -16,7 +16,7 @@ MAX_SIZE = 10
 async def lifespan_postgres_pool(
     app: FastAPI,
 ) -> AsyncGenerator[None]:
-    """Создаём пулл к Postgre."""
+    """Создаём пулл к Postgre для сервера."""
     settings = get_settings()
 
     async with asyncpg.create_pool(
@@ -25,8 +25,27 @@ async def lifespan_postgres_pool(
         user=settings.postgres_user,
         password=settings.postgres_password,
         database=settings.postgres_db,
-        min_size=2,
-        max_size=10,
+        min_size=MIN_SIZE,
+        max_size=MAX_SIZE,
     ) as pool:
         app.state.pool = pool
         yield
+
+
+@asynccontextmanager
+async def workers_postgres_pool() -> AsyncGenerator[
+    asyncpg.Pool
+]:
+    """Создаём пулл к Postgre для любого воркера."""
+    settings = get_settings()
+
+    async with asyncpg.create_pool(
+        host=settings.postgres_host,
+        port=settings.postgres_port,
+        user=settings.postgres_user,
+        password=settings.postgres_password,
+        database=settings.postgres_db,
+        min_size=MIN_SIZE,
+        max_size=MAX_SIZE,
+    ) as pool:
+        yield pool

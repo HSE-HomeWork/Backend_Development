@@ -2,8 +2,8 @@
 
 from fastapi import APIRouter
 
-from app.api.moderation.router import router as users_router
+from app.api.moderation.router import router as moderation
 
 router = APIRouter()
 
-router.include_router(users_router)
+router.include_router(moderation)

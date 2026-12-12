@@ -14,6 +14,10 @@ class Settings(BaseSettings):
     postgres_user: str
     postgres_password: str
 
+    # Kafka
+    kafka_bootstrap: str
+    kafka_consumer_group: str = "moderation-worker"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         frozen=True,

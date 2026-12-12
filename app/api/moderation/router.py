@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from app.api.dependencies import get_announcement_repository
+from app.models.tasks import TaskDataResponse
 from app.repository.announcements import (
     AnnonceRepository,
 )
@@ -34,5 +35,20 @@ async def simple_predict(
     """Предсказание по id объвления."""
     return await moderation_service.simple_predict(
         announce_id=params.item_id,
+        repository=repository,
+    )
+
+
+@router.post("/async_predict")
+async def async_predict(
+    item_id: AnnonceId,
+    repository: Annotated[
+        AnnonceRepository,
+        Depends(get_announcement_repository),
+    ],
+) -> TaskDataResponse:
+    """Асинхронное создание задачи для предсказания."""
+    return await moderation_service.async_predict(
+        item_id=item_id.item_id,
         repository=repository,
     )

@@ -1,14 +1,18 @@
 """Ручки к бд для объеявлений."""
 
+import json
 from dataclasses import dataclass
+from uuid import UUID
 
-import asyncpg
+import asyncpg  # type: ignore[import-untyped]
 
 from app.models import (
     AnnouncementCreateModel,
     AnnouncementModel,
     PredictionData,
 )
+from app.models.constants import MODERATION_REQUESTS_TOPIC
+from app.models.tasks import TaskDataResponse
 from app.repository.exceptions import (
     RecordCreationError,
     RecordNotFoundError,
@@ -82,6 +86,58 @@ class AnnoncePostgresStorage:
 
         return row
 
+    async def async_create_task(
+        self, item_id: int, event_id: UUID
+    ) -> TaskDataResponse:
+        """Создание задачи для асинхронного предсказания."""
+        first_query = (
+            """SELECT id FROM announcements WHERE id = $1"""
+        )
+        second_query = """
+            INSERT INTO moderation_results (
+            item_id,status,is_violation,error_message)
+            VALUES ($1, 'pending', NULL, NULL)
+            RETURNING id, status,created_at
+        """
+        third_query = """
+            INSERT INTO outbox (event_id, topic, key, payload)
+            VALUES ($1, $2, $3, $4)"""
+        async with (
+            self.pool.acquire() as connection,
+            connection.transaction(),
+        ):
+            row = await connection.fetchrow(first_query, item_id)
+            if row is None:
+                raise RecordNotFoundError
+
+            task_row = await connection.fetchrow(
+                second_query, item_id
+            )
+            if task_row is None:
+                raise RecordCreationError
+
+            payload = json.dumps(
+                {
+                    "event_id": str(event_id),
+                    "task_id": task_row["id"],
+                    "item_id": item_id,
+                    "created_at": task_row[
+                        "created_at"
+                    ].isoformat(),
+                }
+            )
+            await connection.execute(
+                third_query,
+                event_id,
+                MODERATION_REQUESTS_TOPIC,
+                str(item_id),
+                payload,
+            )
+
+        return TaskDataResponse(
+            task_id=task_row["id"], status=task_row["status"]
+        )
+
 
 @dataclass(frozen=True)
 class AnnonceRepository:
@@ -126,3 +182,11 @@ class AnnonceRepository:
             )
         )
         return PredictionData.model_validate(dict(raw_announce))
+
+    async def async_create_task(
+        self, item_id: int, event_id: UUID
+    ) -> TaskDataResponse:
+        """Вынимаем из объявлений по id и создаём задачу."""
+        return await self.announce_storage.async_create_task(
+            item_id=item_id, event_id=event_id
+        )
