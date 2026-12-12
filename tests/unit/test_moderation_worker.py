@@ -38,8 +38,17 @@ async def test_retry_limit(
     assert (failure.attempts, operation.await_count) == (3, 3)
 
 
-@pytest.mark.parametrize("dlq_ok", [True, False])
-async def test_offset_depends_on_dlq(*, dlq_ok: bool) -> None:
+@pytest.mark.parametrize(
+    ("payload", "encoded", "dlq_ok"),
+    [
+        (b"\xff", "/w==", True),
+        (b"1e400", "MWU0MDA=", True),
+        (b"\xff", "/w==", False),
+    ],
+)
+async def test_offset_depends_on_dlq(
+    payload: bytes, encoded: str, *, dlq_ok: bool
+) -> None:
     """Дожидается результата DLQ перед коммитом offset."""
     partition = TopicPartition(MODERATION_REQUESTS_TOPIC, 2)
     consumer = AsyncMock()
@@ -50,7 +59,7 @@ async def test_offset_depends_on_dlq(*, dlq_ok: bool) -> None:
                     topic=partition.topic,
                     partition=partition.partition,
                     key=b"1",
-                    value=b"\xff",
+                    value=payload,
                     offset=42,
                 )
             ],
@@ -69,7 +78,7 @@ async def test_offset_depends_on_dlq(*, dlq_ok: bool) -> None:
         assert (topic, key, value["payload"]) == (
             MODERATION_DLQ_TOPIC,
             b"1",
-            {"encoding": "base64", "data": "/w=="},
+            {"encoding": "base64", "data": encoded},
         )
         consumer.commit.assert_not_awaited()
         if not dlq_ok:

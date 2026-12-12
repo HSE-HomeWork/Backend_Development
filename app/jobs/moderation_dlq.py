@@ -5,6 +5,7 @@ import base64
 import json
 import logging
 from datetime import UTC, datetime
+from math import isfinite
 
 from aiokafka import AIOKafkaProducer  # type: ignore[import-untyped]
 from aiokafka.structs import ConsumerRecord  # type: ignore[import-untyped]
@@ -54,7 +55,9 @@ def _original_payload(payload: bytes | None) -> object:
         return None
     try:
         return json.loads(
-            payload, parse_constant=_reject_constant
+            payload,
+            parse_constant=_finite_float,
+            parse_float=_finite_float,
         )
     except (ValueError, RecursionError):
         return {
@@ -63,5 +66,8 @@ def _original_payload(payload: bytes | None) -> object:
         }
 
 
-def _reject_constant(_constant: str) -> object:
-    raise ValueError
+def _finite_float(value: str) -> float:
+    parsed = float(value)
+    if not isfinite(parsed):
+        raise ValueError
+    return parsed
