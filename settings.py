@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     # Kafka
     kafka_bootstrap: str = "localhost:9092"
     kafka_consumer_group: str = "moderation-worker"
+    kafka_client_id: str = "moderation-worker"
 
     model_config = SettingsConfigDict(
         env_file=".env",

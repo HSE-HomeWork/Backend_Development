@@ -10,21 +10,19 @@ services:
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d hw"]
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 2s
       timeout: 5s
       retries: 15
-  
+
   redpanda:
     image: redpandadata/redpanda:v24.2.7
-    depends_on:
-      - postgres # добавил от себя
     command:
       - redpanda
       - start
       - --overprovisioned
       - --smp
-      - "1" 
+      - "1"
       - --memory
       - 1G
       - --reserve-memory
@@ -46,7 +44,6 @@ services:
       timeout: 5s
       retries: 20
 
- 
   redpanda-console:
     image: redpandadata/console:v2.7.2
     depends_on:

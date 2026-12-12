@@ -2,6 +2,7 @@
 
 from pydantic import BaseModel, Field
 
+from app.models.constants import MAX_POSTGRES_ID
 from app.models.tasks import ModerationStatus
 
 
@@ -20,7 +21,7 @@ class AnnoncePredict(BaseModel):
 class AnnonceId(BaseModel):
     """Идентификатор объявления."""
 
-    item_id: int = Field(gt=0)
+    item_id: int = Field(gt=0, le=MAX_POSTGRES_ID)
 
 
 class TaskDataResponse(BaseModel):
@@ -28,3 +29,10 @@ class TaskDataResponse(BaseModel):
 
     task_id: int
     status: ModerationStatus
+
+
+class ModerationResultResponse(TaskDataResponse):
+    """Текущее состояние и итог задачи модерации."""
+
+    is_violation: bool | None
+    error_message: str | None

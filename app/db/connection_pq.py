@@ -17,17 +17,7 @@ async def lifespan_postgres_pool(
     app: FastAPI,
 ) -> AsyncGenerator[None]:
     """Создаём пулл к Postgre для сервера."""
-    settings = get_settings()
-
-    async with asyncpg.create_pool(
-        host=settings.postgres_host,
-        port=settings.postgres_port,
-        user=settings.postgres_user,
-        password=settings.postgres_password,
-        database=settings.postgres_db,
-        min_size=MIN_SIZE,
-        max_size=MAX_SIZE,
-    ) as pool:
+    async with workers_postgres_pool() as pool:
         app.state.pool = pool
         yield
 
@@ -36,7 +26,7 @@ async def lifespan_postgres_pool(
 async def workers_postgres_pool() -> AsyncGenerator[
     asyncpg.Pool
 ]:
-    """Создаём пулл к Postgre для любого воркера."""
+    """Открывает пул соединений PostgreSQL."""
     settings = get_settings()
 
     async with asyncpg.create_pool(

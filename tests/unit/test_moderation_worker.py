@@ -1,0 +1,91 @@
+"""Ретраи и подтверждение offset без Kafka и PostgreSQL."""
+
+import asyncio
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+from aiokafka import TopicPartition  # type: ignore[import-untyped]
+from aiokafka.errors import KafkaConnectionError  # type: ignore[import-untyped]
+
+from app.jobs import moderation_retry, moderation_worker
+from app.jobs.moderation_handler import ModerationHandler
+from app.models.constants import (
+    MODERATION_DLQ_TOPIC,
+    MODERATION_REQUESTS_TOPIC,
+)
+
+
+@pytest.mark.parametrize(
+    ("attempt", "expected"), [(0, 0.5), (1, 1.0), (10, 5.0)]
+)
+def test_backoff_range(attempt: int, expected: float) -> None:
+    """Проверяет рост задержки, потолок и диапазон jitter."""
+    delay = moderation_retry.backoff_delay(attempt)
+    assert expected <= delay <= expected + 0.25
+
+
+async def test_retry_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """После трёх таймаутов задача готова для DLQ."""
+    monkeypatch.setattr(moderation_retry, "sleep", AsyncMock())
+    operation = AsyncMock(side_effect=TimeoutError)
+
+    failure = await moderation_retry.handle_with_retry(operation)
+
+    assert failure is not None
+    assert (failure.attempts, operation.await_count) == (3, 3)
+
+
+@pytest.mark.parametrize("dlq_ok", [True, False])
+async def test_offset_depends_on_dlq(*, dlq_ok: bool) -> None:
+    """Дожидается результата DLQ перед коммитом offset."""
+    partition = TopicPartition(MODERATION_REQUESTS_TOPIC, 2)
+    consumer = AsyncMock()
+    consumer.getmany.side_effect = [
+        {
+            partition: [
+                SimpleNamespace(
+                    topic=partition.topic,
+                    partition=partition.partition,
+                    key=b"1",
+                    value=b"\xff",
+                    offset=42,
+                )
+            ],
+        }
+    ]
+    stop_requested = asyncio.Event()
+    handler = ModerationHandler(
+        repository=AsyncMock(),
+        announcements=AsyncMock(),
+        producer=AsyncMock(),
+    )
+
+    async def publish(
+        topic: str, *, key: bytes, value: dict[str, object]
+    ) -> None:
+        assert (topic, key, value["payload"]) == (
+            MODERATION_DLQ_TOPIC,
+            b"1",
+            {"encoding": "base64", "data": "/w=="},
+        )
+        consumer.commit.assert_not_awaited()
+        if not dlq_ok:
+            raise KafkaConnectionError
+        stop_requested.set()
+
+    handler.producer.send_and_wait.side_effect = publish
+
+    if dlq_ok:
+        await moderation_worker.consume_messages(
+            consumer, handler, stop_requested
+        )
+        consumer.commit.assert_awaited_once_with({partition: 43})
+    else:
+        with pytest.raises(KafkaConnectionError):
+            await moderation_worker.consume_messages(
+                consumer, handler, stop_requested
+            )
+        consumer.commit.assert_not_awaited()

@@ -1,5 +1,7 @@
 """Тесты обработчика simple_predict."""
 
+import json
+from pathlib import Path
 from typing import NamedTuple
 
 import pytest
@@ -9,6 +11,7 @@ from httpx import AsyncClient
 
 from app.models import AnnouncementCreateModel
 from app.repository.announcements import AnnonceRepository
+from app.service import prediction_audit
 
 
 class PredictionCase(NamedTuple):
@@ -104,3 +107,32 @@ async def test_missing_item_id(
     response = await client.get("/simple_predict")
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+
+async def test_simple_predict_audit(
+    client: AsyncClient,
+    item_id: int,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """После ответа появляется строка аудита по объявлению."""
+    audit_path = tmp_path / "predictions.jsonl"
+    monkeypatch.setattr(
+        prediction_audit, "AUDIT_PATH", audit_path
+    )
+
+    response = await client.get(
+        "/simple_predict", params={"item_id": item_id}
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    entry = json.loads(audit_path.read_text(encoding="utf-8"))
+    assert {
+        "item_id": entry["item_id"],
+        "result": entry["result"],
+        "endpoint": entry["endpoint"],
+    } == {
+        "item_id": item_id,
+        "result": response.json(),
+        "endpoint": "/simple_predict",
+    }

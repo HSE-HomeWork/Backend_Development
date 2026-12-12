@@ -2,46 +2,77 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    Path,
+    Query,
+)
 
 from app.api.dependencies import (
     get_announcement_repository,
     get_moderation_repository,
 )
+from app.models.constants import MAX_POSTGRES_ID
 from app.models.tasks import ModerationStatus
 from app.repository.announcements import (
     AnnonceRepository,
 )
 from app.repository.moderation import ModerationRepository
 from app.schemas import AnnonceId, AnnoncePredict
-from app.schemas.moderation import TaskDataResponse
+from app.schemas.moderation import (
+    ModerationResultResponse,
+    TaskDataResponse,
+)
 from app.service import moderation as moderation_service
+from app.service.prediction_audit import write_prediction
+
+PREDICT_PATH = "/predict"
+SIMPLE_PREDICT_PATH = "/simple_predict"
 
 router = APIRouter()
 
 
-@router.post("/predict")
-async def predict(user_in: AnnoncePredict) -> bool:
+@router.post(PREDICT_PATH)
+async def predict(
+    user_in: AnnoncePredict, background_tasks: BackgroundTasks
+) -> bool:
     """Предсказание для юзера."""
-    return await moderation_service.predict(
+    result = await moderation_service.predict(
         verify=user_in.is_verified_seller,
         image_number=user_in.images_qty,
     )
+    background_tasks.add_task(
+        write_prediction,
+        item_id=user_in.item_id,
+        result=result,
+        endpoint=PREDICT_PATH,
+    )
+    return result
 
 
-@router.get("/simple_predict")
+@router.get(SIMPLE_PREDICT_PATH)
 async def simple_predict(
     params: Annotated[AnnonceId, Query()],
+    background_tasks: BackgroundTasks,
     repository: Annotated[
         AnnonceRepository,
         Depends(get_announcement_repository),
     ],
 ) -> bool:
     """Предсказание по id объвления."""
-    return await moderation_service.simple_predict(
+    result = await moderation_service.simple_predict(
         announce_id=params.item_id,
         repository=repository,
     )
+    background_tasks.add_task(
+        write_prediction,
+        item_id=params.item_id,
+        result=result,
+        endpoint=SIMPLE_PREDICT_PATH,
+    )
+    return result
 
 
 @router.post("/async_predict")
@@ -60,4 +91,22 @@ async def async_predict(
     return TaskDataResponse(
         task_id=task_id,
         status=ModerationStatus.PENDING,
+    )
+
+
+@router.get("/moderation_result/{task_id}")
+async def moderation_result(
+    task_id: Annotated[int, Path(gt=0, le=MAX_POSTGRES_ID)],
+    repository: Annotated[
+        ModerationRepository,
+        Depends(get_moderation_repository),
+    ],
+) -> ModerationResultResponse:
+    """Возвращает текущее состояние задачи модерации."""
+    outcome = await repository.get_result(task_id)
+    return ModerationResultResponse(
+        task_id=task_id,
+        status=outcome.status,
+        is_violation=outcome.is_violation,
+        error_message=outcome.error_message,
     )
