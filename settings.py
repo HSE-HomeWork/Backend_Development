@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 
+from pydantic import NonNegativeInt, PositiveInt
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,6 +19,14 @@ class Settings(BaseSettings):
     kafka_bootstrap: str = "localhost:9092"
     kafka_consumer_group: str = "moderation-worker"
     kafka_client_id: str = "moderation-worker"
+
+    # Redis
+    redis_host: str = "localhost"
+    redis_port: PositiveInt = 6379
+    redis_min_connections: NonNegativeInt = 1
+    redis_max_connections: PositiveInt = 10
+    # Пять минут для повторных запросов результата модерации.
+    redis_ttl_seconds: PositiveInt = 300
 
     model_config = SettingsConfigDict(
         env_file=".env",
