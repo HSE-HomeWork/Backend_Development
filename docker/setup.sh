@@ -5,7 +5,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 test -f .env || cp .env.example .env
 
 uv sync --locked
-docker compose up -d --wait
+docker compose --project-directory . -f docker/compose.yaml up -d --wait
 bash docker/redpanda/create_topics.sh
 
 uv run --locked --no-sync --env-file .env bash -eu -c '

@@ -4,7 +4,7 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 api_url="${API_URL:-http://127.0.0.1:8000}"
 
-item_id=$(docker compose exec -T postgres sh -c \
+item_id=$(docker compose --project-directory . -f docker/compose.yaml exec -T postgres sh -c \
     'psql -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
 WITH seller AS (
     INSERT INTO users (first_name, last_name)
