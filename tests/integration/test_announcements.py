@@ -10,6 +10,7 @@ from app.repository.exceptions import (
 )
 
 
+@pytest.mark.integration
 async def test_create_announcement(
     announcement_repository: AnnonceRepository,
     announcement_data: AnnouncementCreateModel,
@@ -20,9 +21,10 @@ async def test_create_announcement(
     )
 
     assert result.id > 0
+    assert result.is_closed is False
     assert (
         result.model_dump(
-            exclude={"id", "created_at"},
+            exclude={"id", "created_at", "is_closed"},
         )
         == announcement_data.model_dump()
     )
@@ -32,6 +34,7 @@ async def test_create_announcement(
     assert stored == result
 
 
+@pytest.mark.integration
 async def test_announcement_not_found(
     announcement_repository: AnnonceRepository,
 ) -> None:
@@ -40,6 +43,7 @@ async def test_announcement_not_found(
         await announcement_repository.read_by_id(999)
 
 
+@pytest.mark.integration
 async def test_announcement_without_user(
     announcement_repository: AnnonceRepository,
     announcement_data: AnnouncementCreateModel,
@@ -53,6 +57,7 @@ async def test_announcement_without_user(
         await announcement_repository.create(data)
 
 
+@pytest.mark.integration
 async def test_prediction_data(
     announcement_repository: AnnonceRepository,
     announcement_data: AnnouncementCreateModel,

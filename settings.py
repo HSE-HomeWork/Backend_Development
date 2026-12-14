@@ -25,7 +25,8 @@ class Settings(BaseSettings):
     redis_port: PositiveInt = 6379
     redis_min_connections: NonNegativeInt = 1
     redis_max_connections: PositiveInt = 10
-    # Пять минут для повторных запросов результата модерации.
+    # Пять минут покрывают повторные запросы при просмотре
+    # объявления. Невостребованные ключи удалятся сами.
     redis_ttl_seconds: PositiveInt = 300
 
     model_config = SettingsConfigDict(

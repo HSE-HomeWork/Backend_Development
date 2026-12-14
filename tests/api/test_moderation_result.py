@@ -8,6 +8,7 @@ from fastapi import status
 from httpx import AsyncClient
 
 from app.models.tasks import ModerationOutcome, ModerationStatus
+from app.repository.cache import PredictionCache
 from app.repository.moderation import ModerationRepository
 
 RESULT_PATH = "/moderation_result"
@@ -26,16 +27,18 @@ RESULT_PATH = "/moderation_result"
         ),
     ],
 )
+@pytest.mark.integration
 async def test_moderation_result(
     client: AsyncClient,
     pool: Pool,
     item_id: int,
     outcome: ModerationOutcome,
+    cache: PredictionCache,
 ) -> None:
     """Возвращает точный ответ для каждого статуса."""
-    task_id = await ModerationRepository(pool=pool).create_task(
-        item_id, uuid4()
-    )
+    task_id = await ModerationRepository(
+        pool=pool, cache=cache
+    ).create_task(item_id, uuid4())
     await pool.execute(
         """
         UPDATE moderation_results
@@ -68,6 +71,7 @@ async def test_moderation_result(
         ("2147483648", status.HTTP_400_BAD_REQUEST),
     ],
 )
+@pytest.mark.integration
 async def test_invalid_moderation_task(
     client: AsyncClient, task_id: str, expected: int
 ) -> None:

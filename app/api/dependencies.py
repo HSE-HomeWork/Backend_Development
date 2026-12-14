@@ -18,16 +18,21 @@ def get_pool_postgres(request: Request) -> Pool:
 
 
 def get_announcement_repository(
+    request: Request,
     pool: Annotated[Pool, Depends(get_pool_postgres)],
 ) -> AnnonceRepository:
     """Возвращает готовый модуль репозитория для БД."""
     return AnnonceRepository(
         announce_storage=AnnoncePostgresStorage(pool=pool),
+        cache=request.app.state.cache,
     )
 
 
 def get_moderation_repository(
+    request: Request,
     pool: Annotated[Pool, Depends(get_pool_postgres)],
 ) -> ModerationRepository:
     """Возвращает репозиторий задач модерации."""
-    return ModerationRepository(pool=pool)
+    return ModerationRepository(
+        pool=pool, cache=request.app.state.cache
+    )

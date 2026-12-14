@@ -22,3 +22,4 @@ class AnnouncementModel(AnnouncementCreateModel):
 
     id: int
     created_at: datetime
+    is_closed: bool

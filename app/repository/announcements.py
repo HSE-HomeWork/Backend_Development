@@ -1,5 +1,7 @@
 """Ручки к бд для объеявлений."""
 
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 import asyncpg  # type: ignore[import-untyped]
@@ -9,6 +11,7 @@ from app.models import (
     AnnouncementModel,
     PredictionData,
 )
+from app.repository.cache import PredictionCache
 from app.repository.exceptions import (
     RecordCreationError,
     RecordNotFoundError,
@@ -75,7 +78,7 @@ class AnnoncePostgresStorage:
             SELECT u.is_verified, a.images_qty
             FROM users u
             JOIN announcements a ON a.user_id = u.id
-            WHERE a.id = $1::INTEGER
+            WHERE a.id = $1::INTEGER AND NOT a.is_closed
         """
 
         executor = (
@@ -88,12 +91,54 @@ class AnnoncePostgresStorage:
 
         return row
 
+    @asynccontextmanager
+    async def lock_open(
+        self, item_id: int
+    ) -> AsyncGenerator[None]:
+        """Блокирует закрытие до записи в кэш."""
+        async with (
+            self.pool.acquire() as connection,
+            connection.transaction(),
+        ):
+            opened = await connection.fetchval(
+                """
+                SELECT id FROM announcements
+                WHERE id = $1 AND NOT is_closed FOR SHARE
+                """,
+                item_id,
+            )
+            if opened is None:
+                raise RecordNotFoundError
+            yield
+
 
 @dataclass(frozen=True)
 class AnnonceRepository:
     """Верхнеуровневая работа над БД."""
 
     announce_storage: AnnoncePostgresStorage
+    cache: PredictionCache
+
+    async def predict(
+        self,
+        item_id: int,
+        model: Callable[[bool, int], Awaitable[bool]],
+    ) -> bool:
+        """Возвращает решение модели для открытого объявления."""
+        cached = await self.cache.read_prediction(item_id)
+        if cached is not None:
+            return cached
+        features = await self.check_predictable(item_id)
+        allowed = await model(
+            features.is_verified, features.images_qty
+        )
+
+        # Пока работала модель, объявление могли закрыть.
+        async with self.announce_storage.lock_open(item_id):
+            await self.cache.write_prediction(
+                item_id, allowed=allowed
+            )
+        return allowed
 
     async def create(
         self,

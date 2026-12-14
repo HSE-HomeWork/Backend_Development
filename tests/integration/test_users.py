@@ -7,6 +7,7 @@ from app.repository.exceptions import RecordNotFoundError
 from app.repository.users import UserRepository
 
 
+@pytest.mark.integration
 async def test_create_user(
     user_repository: UserRepository,
     user_data: UserCreateModel,
@@ -29,6 +30,7 @@ async def test_create_user(
     assert stored_user == result
 
 
+@pytest.mark.integration
 async def test_user_not_found(
     user_repository: UserRepository,
 ) -> None:
@@ -37,6 +39,7 @@ async def test_user_not_found(
         await user_repository.read_by_id(999)
 
 
+@pytest.mark.integration
 async def test_unique_user_ids(
     user_repository: UserRepository,
     user_data: UserCreateModel,

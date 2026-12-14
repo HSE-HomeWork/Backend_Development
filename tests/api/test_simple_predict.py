@@ -11,7 +11,7 @@ from httpx import AsyncClient
 
 from app.models import AnnouncementCreateModel
 from app.repository.announcements import AnnonceRepository
-from app.service import prediction_audit
+from app.service import moderation, prediction_audit
 
 
 class PredictionCase(NamedTuple):
@@ -39,6 +39,7 @@ class PredictionCase(NamedTuple):
         ),
     ],
 )
+@pytest.mark.integration
 async def test_simple_predict(
     client: AsyncClient,
     pool: Pool,
@@ -71,6 +72,7 @@ async def test_simple_predict(
     assert response.json() is case.expected
 
 
+@pytest.mark.integration
 async def test_simple_predict_not_found(
     client: AsyncClient,
 ) -> None:
@@ -87,6 +89,7 @@ async def test_simple_predict_not_found(
     "item_id",
     ["abc", "-1", "0", "1.5", ""],
 )
+@pytest.mark.integration
 async def test_invalid_item_id(
     client: AsyncClient,
     item_id: str,
@@ -100,6 +103,7 @@ async def test_invalid_item_id(
     assert response.status_code == status.HTTP_400_BAD_REQUEST
 
 
+@pytest.mark.integration
 async def test_missing_item_id(
     client: AsyncClient,
 ) -> None:
@@ -109,6 +113,7 @@ async def test_missing_item_id(
     assert response.status_code == status.HTTP_400_BAD_REQUEST
 
 
+@pytest.mark.integration
 async def test_simple_predict_audit(
     client: AsyncClient,
     item_id: int,
@@ -136,3 +141,26 @@ async def test_simple_predict_audit(
         "result": response.json(),
         "endpoint": "/simple_predict",
     }
+
+
+@pytest.mark.integration
+async def test_close_during_prediction(
+    client: AsyncClient,
+    item_id: int,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Завершившаяся после закрытия модель не вернёт ключ."""
+    body = {"item_id": item_id}
+
+    async def close_during_delay(_seconds: float) -> None:
+        response = await client.post("/close", json=body)
+        response.raise_for_status()
+
+    monkeypatch.setattr(moderation, "sleep", close_during_delay)
+    first = await client.get("/simple_predict", params=body)
+    second = await client.get("/simple_predict", params=body)
+    assert (
+        first.status_code
+        == second.status_code
+        == status.HTTP_404_NOT_FOUND
+    )

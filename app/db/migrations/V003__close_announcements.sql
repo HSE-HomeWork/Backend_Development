@@ -1,0 +1,2 @@
+ALTER TABLE announcements
+    ADD COLUMN is_closed BOOLEAN NOT NULL DEFAULT FALSE;

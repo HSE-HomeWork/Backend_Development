@@ -9,6 +9,7 @@ from asyncpg import Connection, Pool
 
 from app.models.constants import MODERATION_REQUESTS_TOPIC
 from app.models.tasks import ModerationOutcome, ModerationStatus
+from app.repository.cache import PredictionCache
 from app.repository.exceptions import RecordNotFoundError
 from app.schemas.events import (
     TaskEventIdentity,
@@ -23,6 +24,7 @@ class ModerationRepository:
     """Записывает задачи модерации в PostgreSQL."""
 
     pool: Pool
+    cache: PredictionCache
 
     async def create_task(
         self, item_id: int, event_id: UUID
@@ -32,8 +34,8 @@ class ModerationRepository:
             INSERT INTO moderation_results (item_id, status)
             SELECT id, $2
             FROM announcements
-            WHERE id = $1
-            FOR KEY SHARE
+            WHERE id = $1 AND NOT is_closed
+            FOR SHARE
             RETURNING task_id, created_at
         """
         insert_event = """
@@ -70,21 +72,59 @@ class ModerationRepository:
         self, task_id: int
     ) -> ModerationOutcome:
         """Читает текущее состояние задачи."""
-        row = await self.pool.fetchrow(
-            """
-            SELECT status, is_violation, error_message
-            FROM moderation_results
-            WHERE task_id = $1
-            """,
-            task_id,
-        )
-        if row is None:
-            raise RecordNotFoundError
-        return ModerationOutcome(
-            status=ModerationStatus(row["status"]),
-            is_violation=row["is_violation"],
-            error_message=row["error_message"],
-        )
+        cached = await self.cache.read_result(task_id)
+        if cached is not None:
+            return cached
+
+        # Запись в кэш завершаем до UPDATE или DELETE воркера
+        # и ручки закрытия, иначе можно вернуть устаревший ключ.
+        async with (
+            self.pool.acquire() as connection,
+            connection.transaction(),
+        ):
+            row = await connection.fetchrow(
+                """
+                SELECT status, is_violation, error_message
+                FROM moderation_results
+                WHERE task_id = $1 FOR SHARE
+                """,
+                task_id,
+            )
+            if row is None:
+                raise RecordNotFoundError
+            outcome = ModerationOutcome(
+                status=ModerationStatus(row["status"]),
+                is_violation=row["is_violation"],
+                error_message=row["error_message"],
+            )
+            await self.cache.write_result(task_id, outcome)
+            return outcome
+
+    async def close(self, item_id: int) -> None:
+        """Закрывает объявление и удаляет результаты."""
+        async with (
+            self.pool.acquire() as connection,
+            connection.transaction(),
+        ):
+            closed = await connection.fetchval(
+                """
+                UPDATE announcements SET is_closed = TRUE
+                WHERE id = $1 RETURNING id
+                """,
+                item_id,
+            )
+            if closed is None:
+                raise RecordNotFoundError
+            rows = await connection.fetch(
+                """
+                DELETE FROM moderation_results
+                WHERE item_id = $1 RETURNING task_id
+                """,
+                item_id,
+            )
+            await self.cache.delete_item(
+                item_id, [row["task_id"] for row in rows]
+            )
 
     async def process_event(
         self,
@@ -98,27 +138,7 @@ class ModerationRepository:
             self.pool.acquire() as connection,
             connection.transaction(),
         ):
-            status = await connection.fetchval(
-                """
-                SELECT status FROM moderation_results
-                WHERE task_id = $1 AND item_id = $2
-                FOR UPDATE
-                """,
-                event.task_id,
-                event.item_id,
-            )
-            if status is None:
-                raise RecordNotFoundError
-            if (
-                status != ModerationStatus.PENDING
-                or not await self._claim_event(
-                    connection, event.event_id
-                )
-            ):
-                logger.info(
-                    "Пропускаем повтор события %s",
-                    event.event_id,
-                )
+            if not await self._claim_event(connection, event):
                 return
 
             outcome = await operation(connection)
@@ -136,10 +156,37 @@ class ModerationRepository:
                 outcome.is_violation,
                 outcome.error_message,
             )
+            await self.cache.delete_result(event.task_id)
 
     async def _claim_event(
-        self, connection: Connection, event_id: UUID
+        self, connection: Connection, event: TaskEventIdentity
     ) -> bool:
+        status = await connection.fetchval(
+            """
+            SELECT status FROM moderation_results
+            WHERE task_id = $1 AND item_id = $2
+            FOR UPDATE
+            """,
+            event.task_id,
+            event.item_id,
+        )
+        if status is None:
+            # После /close событие ещё может прийти из Kafka.
+            if await connection.fetchval(
+                """
+                SELECT is_closed FROM announcements
+                WHERE id = $1
+                """,
+                event.item_id,
+            ):
+                return False
+            raise RecordNotFoundError
+        if status != ModerationStatus.PENDING:
+            logger.info(
+                "Пропускаем повтор события %s", event.event_id
+            )
+            return False
+
         claimed_id = await connection.fetchval(
             """
             INSERT INTO processed_events (event_id)
@@ -147,6 +194,6 @@ class ModerationRepository:
             ON CONFLICT DO NOTHING
             RETURNING event_id
             """,
-            event_id,
+            event.event_id,
         )
         return claimed_id is not None

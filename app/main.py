@@ -1,5 +1,8 @@
 """Тут находится основной файл приложения."""
 
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 
@@ -9,12 +12,24 @@ from app.exception_handlers import (
     database_exception_handler,
     validation_exception_handler,
 )
+from app.repository.cache import prediction_cache
 from app.repository.exceptions import DatabaseError
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+    """Держит пулы PostgreSQL и Redis до остановки API."""
+    async with (
+        lifespan_postgres_pool(app),
+        prediction_cache() as cache,
+    ):
+        app.state.cache = cache
+        yield
 
 
 def create_app() -> FastAPI:
     """Создает экземпляр проекта FastAPI."""
-    app = FastAPI(lifespan=lifespan_postgres_pool)
+    app = FastAPI(lifespan=lifespan)
 
     app.add_exception_handler(
         RequestValidationError,

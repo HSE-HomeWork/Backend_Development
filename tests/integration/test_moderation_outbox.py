@@ -8,16 +8,18 @@ from asyncpg import Pool, UniqueViolationError
 
 from app.jobs.outbox_relay import publish_batch
 from app.models.constants import MODERATION_REQUESTS_TOPIC
+from app.repository.cache import PredictionCache
 from app.repository.moderation import ModerationRepository
 from app.repository.outbox import OutboxRepository
 from app.schemas.events import TaskRequestEvent
 
 
+@pytest.mark.integration
 async def test_task_rolled_back_on_outbox_error(
-    pool: Pool, item_id: int
+    pool: Pool, item_id: int, cache: PredictionCache
 ) -> None:
     """При конфликте event_id вторая задача откатывается."""
-    repository = ModerationRepository(pool=pool)
+    repository = ModerationRepository(pool=pool, cache=cache)
     event_id = uuid4()
     task_id = await repository.create_task(item_id, event_id)
 
@@ -30,14 +32,15 @@ async def test_task_rolled_back_on_outbox_error(
     assert [row["task_id"] for row in rows] == [task_id]
 
 
+@pytest.mark.integration
 async def test_relay_publishes_pending_event(
-    pool: Pool, item_id: int
+    pool: Pool, item_id: int, cache: PredictionCache
 ) -> None:
     """Проверяет payload и пропуск опубликованного события."""
     event_id = uuid4()
-    task_id = await ModerationRepository(pool=pool).create_task(
-        item_id, event_id
-    )
+    task_id = await ModerationRepository(
+        pool=pool, cache=cache
+    ).create_task(item_id, event_id)
     repository = OutboxRepository(pool=pool)
     producer = AsyncMock()
 

@@ -2,11 +2,13 @@
 
 from uuid import uuid4
 
+import pytest
 from asyncpg import Pool
 
 from app.jobs.outbox_cleanup import CLEANUP_LOCK_KEY, cleanup
 
 
+@pytest.mark.integration
 async def test_cleanup_skips_locked_run(pool: Pool) -> None:
     """Замок другой сессии блокирует очистку без ожидания."""
     async with (
@@ -20,6 +22,7 @@ async def test_cleanup_skips_locked_run(pool: Pool) -> None:
         assert await cleanup(runner) is False
 
 
+@pytest.mark.integration
 async def test_cleanup_deletes_expired_rows(pool: Pool) -> None:
     """Оставляет свежие и неопубликованные записи."""
     recent_id = uuid4()

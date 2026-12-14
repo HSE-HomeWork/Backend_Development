@@ -8,6 +8,7 @@ from fastapi import (
     Depends,
     Path,
     Query,
+    status,
 )
 
 from app.api.dependencies import (
@@ -110,3 +111,15 @@ async def moderation_result(
         is_violation=outcome.is_violation,
         error_message=outcome.error_message,
     )
+
+
+@router.post("/close", status_code=status.HTTP_204_NO_CONTENT)
+async def close(
+    params: AnnonceId,
+    repository: Annotated[
+        ModerationRepository,
+        Depends(get_moderation_repository),
+    ],
+) -> None:
+    """Закрывает объявление и удаляет результаты модерации."""
+    await repository.close(params.item_id)

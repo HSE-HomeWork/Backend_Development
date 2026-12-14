@@ -7,6 +7,7 @@ from app.repository.announcements import (
     AnnoncePostgresStorage,
     AnnonceRepository,
 )
+from app.repository.cache import PredictionCache
 from app.repository.users import (
     UserPostgresStorage,
     UserRepository,
@@ -24,8 +25,10 @@ def user_repository(pool: Pool) -> UserRepository:
 @pytest.fixture
 def announcement_repository(
     pool: Pool,
+    cache: PredictionCache,
 ) -> AnnonceRepository:
     """Репозиторий объявлений."""
     return AnnonceRepository(
+        cache=cache,
         announce_storage=AnnoncePostgresStorage(pool=pool),
     )

@@ -12,6 +12,7 @@ from app.schemas.events import TaskRequestEvent
 ASYNC_PREDICT_PATH = "/async_predict"
 
 
+@pytest.mark.integration
 async def test_async_predict_enqueues_task(
     client: AsyncClient, pool: Pool, item_id: int
 ) -> None:
@@ -49,6 +50,7 @@ async def test_async_predict_enqueues_task(
     )
 
 
+@pytest.mark.integration
 async def test_async_predict_unknown_item(
     client: AsyncClient,
 ) -> None:
@@ -62,6 +64,7 @@ async def test_async_predict_unknown_item(
 @pytest.mark.parametrize(
     "body", [{}, {"item_id": 0}, {"item_id": "abc"}]
 )
+@pytest.mark.integration
 async def test_async_predict_invalid_item(
     client: AsyncClient, body: dict[str, int | str]
 ) -> None:

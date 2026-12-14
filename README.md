@@ -4,7 +4,7 @@
 
 ## Запуск
 
-Из корня проекта поднимаем PostgreSQL и Redpanda, создаём топики и накатываем миграции.
+Из корня проекта поднимаем PostgreSQL, Redis и Redpanda, создаём топики и накатываем миграции.
 
 ```bash
 bash docker/setup.sh
@@ -27,6 +27,29 @@ bash docker/demo.sh
 ```
 
 Скрипт создаёт объявление, вызывает `POST /async_predict` и печатает URL для `GET /moderation_result/{task_id}`.
+
+## Кэш и закрытие объявления
+
+Дважды вызовите `GET /simple_predict?item_id=1` для открытого объявления.
+При промахе модель работает от 100 мс до 6 с. Повторный запрос читает решение из Redis.
+Для `GET /moderation_result/1` ключ строится по номеру задачи. Воркер удаляет
+старый статус при завершении задачи. TTL обоих ключей по умолчанию составляет 300 с.
+
+Посмотреть ключи можно из корня проекта. Подставьте свои `item_id` и `task_id` вместо единиц.
+
+```bash
+docker compose --project-directory . -f docker/compose.yaml exec redis redis-cli
+```
+
+```redis
+GET moderation:item:1
+TTL moderation:item:1
+GET moderation:task:1
+```
+
+`POST /close` с JSON `{"item_id": 1}` закрывает объявление, удаляет результаты из PostgreSQL
+и ключи из Redis. Повторное закрытие также возвращает 204. После закрытия
+`/simple_predict`, `/async_predict` и запросы прежних результатов возвращают 404.
 
 ## Бонус
 
@@ -53,4 +76,6 @@ KAFKA_CLIENT_ID=worker-3 uv run --locked python -m app.jobs.moderation_worker
 
 ```bash
 uv run --locked pytest
+uv run --locked pytest -m "not integration"
+uv run --locked pytest -m integration
 ```

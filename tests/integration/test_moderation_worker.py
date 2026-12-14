@@ -12,6 +12,7 @@ import pytest_asyncio
 from app.jobs import moderation_handler, moderation_retry
 from app.models import constants, tasks
 from app.repository import announcements, exceptions, moderation
+from app.repository.cache import PredictionCache
 from app.service import moderation as moderation_service
 
 OUTCOME_QUERY = """
@@ -33,13 +34,17 @@ class Scenario(NamedTuple):
 
 @pytest_asyncio.fixture
 async def queued_task(
-    pool: asyncpg.Pool, item_id: int
+    pool: asyncpg.Pool, item_id: int, cache: PredictionCache
 ) -> SimpleNamespace:
     """Ставит задачу и получает сообщение из outbox."""
     event_id = uuid4()
     task_id = await moderation.ModerationRepository(
-        pool=pool
+        pool=pool, cache=cache
     ).create_task(item_id, event_id)
+    await cache.write_result(
+        task_id,
+        tasks.ModerationOutcome(tasks.ModerationStatus.PENDING),
+    )
     payload = await pool.fetchval(
         "SELECT payload FROM outbox WHERE event_id = $1",
         event_id,
@@ -80,6 +85,7 @@ async def queued_task(
         "retries-exhausted",
     ],
 )
+@pytest.mark.integration
 async def test_worker_outcome_on_redelivery(
     pool: asyncpg.Pool,
     announcement_repository: announcements.AnnonceRepository,
@@ -91,13 +97,17 @@ async def test_worker_outcome_on_redelivery(
     predict = AsyncMock(side_effect=scenario.attempts)
     monkeypatch.setattr(moderation_service, "predict", predict)
     monkeypatch.setattr(moderation_retry, "sleep", AsyncMock())
+    cache = announcement_repository.cache
     worker = moderation_handler.ModerationHandler(
-        repository=moderation.ModerationRepository(pool=pool),
+        repository=moderation.ModerationRepository(
+            pool=pool, cache=cache
+        ),
         announcements=announcement_repository,
         producer=AsyncMock(),
     )
 
     await worker.process_message(queued_task)
+    assert await cache.read_result(queued_task.task_id) is None
     await worker.process_message(queued_task)
 
     result = await pool.fetchrow(
@@ -115,3 +125,26 @@ async def test_worker_outcome_on_redelivery(
         worker.producer.send_and_wait.assert_awaited_once()
     else:
         worker.producer.send_and_wait.assert_not_awaited()
+
+
+@pytest.mark.integration
+async def test_worker_skips_closed_item(
+    pool: asyncpg.Pool,
+    announcement_repository: announcements.AnnonceRepository,
+    queued_task: SimpleNamespace,
+    item_id: int,
+) -> None:
+    """Позднее событие закрытого объявления не попадает в DLQ."""
+    repository = moderation.ModerationRepository(
+        pool=pool, cache=announcement_repository.cache
+    )
+    worker = moderation_handler.ModerationHandler(
+        repository=repository,
+        announcements=announcement_repository,
+        producer=AsyncMock(),
+    )
+    await repository.close(item_id)
+    await worker.process_message(queued_task)
+    worker.producer.send_and_wait.assert_not_awaited()
+    with pytest.raises(exceptions.RecordNotFoundError):
+        await repository.get_result(queued_task.task_id)

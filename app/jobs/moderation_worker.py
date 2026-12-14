@@ -16,7 +16,7 @@ from app.db.connection_pq import workers_postgres_pool
 from app.infra.kafka import consumer, producer
 from app.jobs.moderation_dlq import DLQ_REQUEST_TIMEOUT_MS
 from app.jobs.moderation_handler import ModerationHandler
-from app.repository import announcements, moderation
+from app.repository import announcements, cache, moderation
 
 POLL_TIMEOUT_MS = 500
 
@@ -75,25 +75,28 @@ async def main() -> None:
     with _stop_on_signal() as stop_requested:
         async with (
             workers_postgres_pool() as pool,
+            cache.prediction_cache() as storage,
             producer.get_kafka_producer(
                 idempotent=False,
                 request_timeout_ms=DLQ_REQUEST_TIMEOUT_MS,
             ) as kafka_producer,
             consumer.get_moderation_consumer() as kafka_consumer,
         ):
-            handler = ModerationHandler(
-                repository=moderation.ModerationRepository(
-                    pool=pool
-                ),
-                announcements=announcements.AnnonceRepository(
-                    announce_storage=announcements.AnnoncePostgresStorage(
-                        pool=pool
-                    ),
-                ),
-                producer=kafka_producer,
-            )
             await consume_messages(
-                kafka_consumer, handler, stop_requested
+                kafka_consumer,
+                ModerationHandler(
+                    repository=moderation.ModerationRepository(
+                        pool=pool, cache=storage
+                    ),
+                    announcements=announcements.AnnonceRepository(
+                        cache=storage,
+                        announce_storage=announcements.AnnoncePostgresStorage(
+                            pool=pool
+                        ),
+                    ),
+                    producer=kafka_producer,
+                ),
+                stop_requested,
             )
 
 

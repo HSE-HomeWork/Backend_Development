@@ -47,6 +47,7 @@ external = ["WPS"]
 ]
 
 [tool.pytest]
+markers = ["integration: тесты с PostgreSQL или Redis"]
 testpaths = ["tests","hw2"]
 pythonpath = [
     ".",

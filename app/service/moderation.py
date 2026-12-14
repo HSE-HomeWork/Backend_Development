@@ -1,5 +1,7 @@
 """Сервисный слой для модерации."""
 
+from asyncio import sleep
+from random import uniform
 from uuid import uuid4
 
 from app.repository.announcements import (
@@ -10,6 +12,7 @@ from app.repository.moderation import ModerationRepository
 
 async def predict(verify: bool, image_number: int) -> bool:
     """Определяет, допустимо ли объявление."""
+    await sleep(uniform(0.1, 6))  # noqa: S311
     return verify or image_number > 0
 
 
@@ -18,13 +21,7 @@ async def simple_predict(
     repository: AnnonceRepository,
 ) -> bool:
     """Проверка объявления."""
-    result = await repository.check_predictable(
-        announce_id=announce_id
-    )
-    return await predict(
-        verify=result.is_verified,
-        image_number=result.images_qty,
-    )
+    return await repository.predict(announce_id, predict)
 
 
 async def async_predict(

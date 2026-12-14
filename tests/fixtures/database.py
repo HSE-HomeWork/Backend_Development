@@ -8,7 +8,11 @@ from shutil import which
 import asyncpg
 import pytest
 import pytest_asyncio
+from redis.asyncio import Redis
 from testcontainers.community.postgres import PostgresContainer
+from testcontainers.community.redis import RedisContainer
+
+from app.repository.cache import PredictionCache
 
 
 @pytest.fixture(scope="session")
@@ -87,3 +91,25 @@ async def pool(
                 RESTART IDENTITY CASCADE
                 """
             )
+
+
+@pytest.fixture(scope="session")
+def redis_container() -> Generator[RedisContainer]:
+    """Запускает отдельный Redis для тестов."""
+    with RedisContainer("redis:8.6.0") as container:
+        yield container
+
+
+@pytest_asyncio.fixture
+async def cache(
+    redis_container: RedisContainer,
+) -> AsyncGenerator[PredictionCache]:
+    """Очищает тестовый Redis между сценариями."""
+    async with Redis(
+        host=redis_container.get_container_host_ip(),
+        port=int(redis_container.get_exposed_port(6379)),
+    ) as client:
+        try:
+            yield PredictionCache(client, ttl_seconds=60)
+        finally:
+            await client.flushdb()
