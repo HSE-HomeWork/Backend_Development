@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 
+from app.api.metrics import METRICS_PATH, metrics, observe_http
 from app.api.router import router as main_router
 from app.db import lifespan_postgres_pool
 from app.exception_handlers import (
@@ -30,6 +31,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 def create_app() -> FastAPI:
     """Создает экземпляр проекта FastAPI."""
     app = FastAPI(lifespan=lifespan)
+    app.middleware("http")(observe_http)
+    app.get(METRICS_PATH, include_in_schema=False)(metrics)
 
     app.add_exception_handler(
         RequestValidationError,
