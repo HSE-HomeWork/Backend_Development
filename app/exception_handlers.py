@@ -52,3 +52,15 @@ async def database_exception_handler(
         status_code=status_code,
         content={"detail": detail},
     )
+
+
+async def model_exception_handler(
+    _request: Request, _exc: Exception
+) -> JSONResponse:
+    """Предлагает клиенту поставить задачу в очередь."""
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={
+            "detail": "Сбой модели. Используйте /async_predict."
+        },
+    )

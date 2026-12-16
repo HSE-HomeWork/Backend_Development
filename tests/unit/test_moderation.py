@@ -9,6 +9,8 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.service import moderation as moderation_service
+from settings import Settings
+from tests.metrics import sample
 
 Payload = dict[str, int | bool | str]
 
@@ -115,3 +117,36 @@ def test_predict_service_error(
         response.status_code
         == status.HTTP_500_INTERNAL_SERVER_ERROR
     )
+
+
+@pytest.mark.parametrize(
+    ("result", "delay", "rate"),
+    [("timeout", 0.05, 0), ("error", 0, 1)],
+)
+def test_model_unavailable(
+    model_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    result: str,
+    delay: float,
+    rate: float,
+) -> None:
+    """Таймаут и сбой возвращают 503 и разные метрики."""
+    settings = model_settings.model_copy(
+        update={
+            "model_delay_min_s": delay,
+            "model_delay_max_s": delay,
+            "model_failure_rate": rate,
+            "model_timeout_s": 0.01,
+        }
+    )
+    monkeypatch.setattr(
+        moderation_service, "get_settings", lambda: settings
+    )
+    counter = "model_predictions_total"
+    before = sample(counter, result=result)
+    response = client.post("/predict", json=VALID_PAYLOAD)
+    assert (
+        response.status_code
+        == status.HTTP_503_SERVICE_UNAVAILABLE
+    )
+    assert sample(counter, result=result) - before == 1

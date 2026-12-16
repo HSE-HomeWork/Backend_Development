@@ -11,10 +11,12 @@ from app.api.router import router as main_router
 from app.db import lifespan_postgres_pool
 from app.exception_handlers import (
     database_exception_handler,
+    model_exception_handler,
     validation_exception_handler,
 )
 from app.repository.cache import prediction_cache
 from app.repository.exceptions import DatabaseError
+from app.service.moderation import ModelError
 
 
 @asynccontextmanager
@@ -41,6 +43,9 @@ def create_app() -> FastAPI:
     app.add_exception_handler(
         DatabaseError,
         database_exception_handler,
+    )
+    app.add_exception_handler(
+        ModelError, model_exception_handler
     )
     app.include_router(main_router)
     return app

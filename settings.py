@@ -1,8 +1,15 @@
 """Переменные окружения."""
 
 from functools import lru_cache
+from typing import Self
 
-from pydantic import NonNegativeInt, PositiveInt
+from pydantic import (
+    Field,
+    NonNegativeInt,
+    PositiveFloat,
+    PositiveInt,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,6 +21,11 @@ class Settings(BaseSettings):
     postgres_db: str
     postgres_user: str
     postgres_password: str
+
+    model_delay_min_s: float = Field(0.1, ge=0)
+    model_delay_max_s: float = Field(6, ge=0)
+    model_failure_rate: float = Field(0, ge=0, le=1)
+    model_timeout_s: PositiveFloat = 3
 
     # Kafka
     kafka_bootstrap: str = "localhost:9092"
@@ -32,8 +44,17 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
         frozen=True,
+        allow_inf_nan=False,
         extra="ignore",
     )
+
+    @model_validator(mode="after")
+    def check_delays(self) -> Self:
+        """Проверяет границы задержки модели."""
+        if self.model_delay_min_s > self.model_delay_max_s:
+            msg = "MODEL_DELAY_MIN_S > MODEL_DELAY_MAX_S"
+            raise ValueError(msg)
+        return self
 
 
 @lru_cache

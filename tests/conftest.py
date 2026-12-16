@@ -1,10 +1,9 @@
 """Общие фикстуры для тестирования."""
 
-from unittest.mock import AsyncMock
-
 import pytest
 
 from app.service import moderation
+from settings import Settings
 
 pytest_plugins = (
     "tests.fixtures.database",
@@ -15,6 +14,20 @@ pytest_plugins = (
 
 
 @pytest.fixture(autouse=True)
-def skip_model_delay(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Убирает только искусственную задержку модели."""
-    monkeypatch.setattr(moderation, "sleep", AsyncMock())
+def model_settings(monkeypatch: pytest.MonkeyPatch) -> Settings:
+    """Изолирует модель от локальных настроек разработчика."""
+    settings = Settings(
+        postgres_host="localhost",
+        postgres_db="test",
+        postgres_port=5432,
+        postgres_user="test",
+        postgres_password="",
+        model_delay_min_s=0,
+        model_delay_max_s=0,
+        model_failure_rate=0,
+        model_timeout_s=3,
+    )
+    monkeypatch.setattr(
+        moderation, "get_settings", lambda: settings
+    )
+    return settings

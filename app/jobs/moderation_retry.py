@@ -10,6 +10,7 @@ from socket import gaierror
 import asyncpg  # type: ignore[import-untyped]
 
 from app.repository.exceptions import RecordNotFoundError
+from app.service.moderation import ModelError
 
 MAX_ATTEMPTS = 3
 ATTEMPT_TIMEOUT_S = 10
@@ -17,7 +18,7 @@ BACKOFF_BASE_S = 0.5
 BACKOFF_MAX_S = 5.0
 BACKOFF_JITTER_S = 0.25
 TASK_NOT_FOUND = "Объявление или задача модерации не найдены"
-ATTEMPT_TIMED_OUT = "Истёк таймаут обработки задачи"
+ATTEMPT_FAILED = "Таймаут обработки или сбой модели"
 POSTGRES_UNAVAILABLE = "Временный сбой PostgreSQL"
 TRANSIENT_DB_ERRORS = (
     asyncpg.CannotConnectNowError,
@@ -88,10 +89,8 @@ async def _try_once(
         await wait_for(operation(), timeout=ATTEMPT_TIMEOUT_S)
     except RecordNotFoundError as error:
         raise PermanentModerationError(TASK_NOT_FOUND) from error
-    except TimeoutError as error:
-        raise TemporaryModerationError(
-            ATTEMPT_TIMED_OUT
-        ) from error
+    except (TimeoutError, ModelError) as error:
+        raise TemporaryModerationError(ATTEMPT_FAILED) from error
     except TRANSIENT_DB_ERRORS as error:
         raise TemporaryModerationError(
             POSTGRES_UNAVAILABLE
