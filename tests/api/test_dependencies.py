@@ -1,8 +1,10 @@
 """Поведение API при недоступности зависимостей."""
 
+from asyncio import timeout
 from unittest.mock import AsyncMock
 
 import pytest
+from asyncpg import Pool
 from fastapi import status
 from httpx import AsyncClient
 from redis.asyncio import Redis
@@ -34,3 +36,18 @@ async def test_redis_failure(
     )
     assert response.status_code == status.HTTP_200_OK
     assert sample(metric, result="error") - before == 1
+
+
+@pytest.mark.integration
+async def test_exhausted_pool(
+    client: AsyncClient, pool: Pool, item_id: int
+) -> None:
+    """При занятом пуле запрос завершается до освобождения."""
+    async with pool.acquire(), pool.acquire(), timeout(2):
+        response = await client.get(
+            "/simple_predict", params={"item_id": item_id}
+        )
+    assert (
+        response.status_code
+        == status.HTTP_503_SERVICE_UNAVAILABLE
+    )

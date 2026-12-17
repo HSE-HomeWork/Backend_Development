@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 import asyncpg  # type: ignore[import-untyped]
 
+from app.db.connection_pq import ACQUIRE_TIMEOUT
 from app.models import (
     AnnouncementCreateModel,
     AnnouncementModel,
@@ -81,10 +82,13 @@ class AnnoncePostgresStorage:
             WHERE a.id = $1::INTEGER AND NOT a.is_closed
         """
 
-        executor = (
-            self.pool if connection is None else connection
-        )
-        row = await executor.fetchrow(query, announce_id)
+        if connection is None:
+            async with self.pool.acquire(
+                timeout=ACQUIRE_TIMEOUT
+            ) as conn:
+                row = await conn.fetchrow(query, announce_id)
+        else:
+            row = await connection.fetchrow(query, announce_id)
 
         if row is None:
             raise RecordNotFoundError
@@ -97,7 +101,9 @@ class AnnoncePostgresStorage:
     ) -> AsyncGenerator[None]:
         """Блокирует закрытие до записи в кэш."""
         async with (
-            self.pool.acquire() as connection,
+            self.pool.acquire(
+                timeout=ACQUIRE_TIMEOUT
+            ) as connection,
             connection.transaction(),
         ):
             opened = await connection.fetchval(

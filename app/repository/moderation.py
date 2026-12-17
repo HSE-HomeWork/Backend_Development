@@ -7,6 +7,7 @@ from uuid import UUID
 
 from asyncpg import Connection, Pool
 
+from app.db.connection_pq import ACQUIRE_TIMEOUT
 from app.models.constants import MODERATION_REQUESTS_TOPIC
 from app.models.tasks import ModerationOutcome, ModerationStatus
 from app.repository.cache import PredictionCache
@@ -43,7 +44,9 @@ class ModerationRepository:
             VALUES ($1, $2, $3, $4)
         """
         async with (
-            self.pool.acquire() as connection,
+            self.pool.acquire(
+                timeout=ACQUIRE_TIMEOUT
+            ) as connection,
             connection.transaction(),
         ):
             row = await connection.fetchrow(
@@ -79,7 +82,9 @@ class ModerationRepository:
         # Запись в кэш завершаем до UPDATE или DELETE воркера
         # и ручки закрытия, иначе можно вернуть устаревший ключ.
         async with (
-            self.pool.acquire() as connection,
+            self.pool.acquire(
+                timeout=ACQUIRE_TIMEOUT
+            ) as connection,
             connection.transaction(),
         ):
             row = await connection.fetchrow(
@@ -103,7 +108,9 @@ class ModerationRepository:
     async def close(self, item_id: int) -> None:
         """Закрывает объявление и удаляет результаты."""
         async with (
-            self.pool.acquire() as connection,
+            self.pool.acquire(
+                timeout=ACQUIRE_TIMEOUT
+            ) as connection,
             connection.transaction(),
         ):
             closed = await connection.fetchval(
@@ -135,7 +142,9 @@ class ModerationRepository:
     ) -> None:
         """Атомарно фиксирует обработку события и итог задачи."""
         async with (
-            self.pool.acquire() as connection,
+            self.pool.acquire(
+                timeout=ACQUIRE_TIMEOUT
+            ) as connection,
             connection.transaction(),
         ):
             if not await self._claim_event(connection, event):

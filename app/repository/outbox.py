@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 import asyncpg
 
+from app.db.connection_pq import ACQUIRE_TIMEOUT
 from app.schemas.events import TaskRequestEvent
 
 
@@ -31,7 +32,9 @@ class OutboxRepository:
     ) -> AsyncGenerator[asyncpg.Connection]:
         """Открываем транзакцию."""
         async with (
-            self.pool.acquire() as connection,
+            self.pool.acquire(
+                timeout=ACQUIRE_TIMEOUT
+            ) as connection,
             connection.transaction(),
         ):
             yield connection

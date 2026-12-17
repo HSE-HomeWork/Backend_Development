@@ -8,6 +8,7 @@ from fastapi import FastAPI
 
 from settings import get_settings
 
+ACQUIRE_TIMEOUT = 0.5
 MIN_SIZE = 2
 MAX_SIZE = 10
 

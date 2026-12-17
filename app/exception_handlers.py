@@ -12,6 +12,7 @@ from app.repository.exceptions import (
     RecordRequirementNotFoundError,
 )
 
+DETAIL = "detail"
 DATABASE_ERROR_STATUSES = MappingProxyType(
     {
         RecordNotFoundError: status.HTTP_404_NOT_FOUND,
@@ -29,7 +30,7 @@ async def validation_exception_handler(
         raise exc
     return JSONResponse(
         status_code=status.HTTP_400_BAD_REQUEST,
-        content={"detail": jsonable_encoder(exc.errors())},
+        content={DETAIL: jsonable_encoder(exc.errors())},
     )
 
 
@@ -50,7 +51,7 @@ async def database_exception_handler(
 
     return JSONResponse(
         status_code=status_code,
-        content={"detail": detail},
+        content={DETAIL: detail},
     )
 
 
@@ -61,6 +62,16 @@ async def model_exception_handler(
     return JSONResponse(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         content={
-            "detail": "Сбой модели. Используйте /async_predict."
+            DETAIL: "Сбой модели. Используйте /async_predict."
         },
+    )
+
+
+async def timeout_exception_handler(
+    _request: Request, _exc: Exception
+) -> JSONResponse:
+    """Возвращает 503 при исчерпании пула."""
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={DETAIL: "Время ожидания истекло"},
     )
