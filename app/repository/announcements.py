@@ -71,8 +71,6 @@ class AnnoncePostgresStorage:
     async def check_predictable(
         self,
         announce_id: int,
-        *,
-        connection: asyncpg.Connection | None = None,
     ) -> asyncpg.Record:
         """Вытянуть юзера по объявлению."""
         query = """
@@ -82,12 +80,9 @@ class AnnoncePostgresStorage:
             WHERE a.id = $1::INTEGER AND NOT a.is_closed
         """
 
-        if connection is None:
-            async with self.pool.acquire(
-                timeout=ACQUIRE_TIMEOUT
-            ) as conn:
-                row = await conn.fetchrow(query, announce_id)
-        else:
+        async with self.pool.acquire(
+            timeout=ACQUIRE_TIMEOUT
+        ) as connection:
             row = await connection.fetchrow(query, announce_id)
 
         if row is None:
@@ -176,14 +171,11 @@ class AnnonceRepository:
     async def check_predictable(
         self,
         announce_id: int,
-        *,
-        connection: asyncpg.Connection | None = None,
     ) -> PredictionData:
         """По id объявления показать юзера."""
         raw_announce = (
             await self.announce_storage.check_predictable(
                 announce_id=announce_id,
-                connection=connection,
             )
         )
         return PredictionData.model_validate(dict(raw_announce))

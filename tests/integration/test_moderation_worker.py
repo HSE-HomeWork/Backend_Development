@@ -11,9 +11,14 @@ import pytest_asyncio
 
 from app.jobs import moderation_handler, moderation_retry
 from app.models import constants, tasks
-from app.repository import announcements, exceptions, moderation
-from app.repository.cache import PredictionCache
+from app.repository import (
+    announcements,
+    cache,
+    exceptions,
+    moderation,
+)
 from app.service import moderation as moderation_service
+from tests.metrics import sample
 
 OUTCOME_QUERY = """
     SELECT status, is_violation, processed_at IS NOT NULL,
@@ -34,7 +39,9 @@ class Scenario(NamedTuple):
 
 @pytest_asyncio.fixture
 async def queued_task(
-    pool: asyncpg.Pool, item_id: int, cache: PredictionCache
+    pool: asyncpg.Pool,
+    item_id: int,
+    cache: cache.PredictionCache,
 ) -> SimpleNamespace:
     """Ставит задачу и получает сообщение из outbox."""
     event_id = uuid4()
@@ -148,3 +155,33 @@ async def test_worker_skips_closed_item(
     worker.producer.send_and_wait.assert_not_awaited()
     with pytest.raises(exceptions.RecordNotFoundError):
         await repository.get_result(queued_task.task_id)
+
+
+@pytest.mark.integration
+async def test_worker_releases_pool_for_model(
+    pool: asyncpg.Pool,
+    announcement_repository: announcements.AnnonceRepository,
+    queued_task: SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Модель освобождает пул, E2E пишется один раз."""
+
+    async def predict(
+        *, verify: bool, image_number: int
+    ) -> bool:
+        assert pool.get_idle_size() == pool.get_size()
+        return verify or image_number > 0
+
+    monkeypatch.setattr(moderation_service, "predict", predict)
+    worker = moderation_handler.ModerationHandler(
+        repository=moderation.ModerationRepository(
+            pool=pool, cache=announcement_repository.cache
+        ),
+        announcements=announcement_repository,
+        producer=AsyncMock(),
+    )
+    metric = "moderation_task_e2e_seconds_count"
+    before = sample(metric)
+    await worker.process_message(queued_task)
+    await worker.process_message(queued_task)
+    assert sample(metric) - before == 1

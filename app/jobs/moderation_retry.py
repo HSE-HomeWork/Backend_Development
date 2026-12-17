@@ -9,6 +9,7 @@ from socket import gaierror
 
 import asyncpg  # type: ignore[import-untyped]
 
+from app.jobs.worker_metrics import RETRIES
 from app.repository.exceptions import RecordNotFoundError
 from app.service.moderation import ModelError
 
@@ -77,6 +78,7 @@ async def handle_with_retry(
                 error,
             )
             await sleep(backoff_delay(attempt - 1))
+            RETRIES.inc()
             attempt += 1
         else:
             return None

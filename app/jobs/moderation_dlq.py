@@ -11,6 +11,7 @@ from aiokafka import AIOKafkaProducer  # type: ignore[import-untyped]
 from aiokafka.structs import ConsumerRecord  # type: ignore[import-untyped]
 
 from app.jobs.moderation_retry import ModerationFailure
+from app.jobs.worker_metrics import DLQ
 from app.models.constants import MODERATION_DLQ_TOPIC
 
 DLQ_REQUEST_TIMEOUT_MS = 5_000
@@ -42,6 +43,7 @@ async def publish_failure(
         ),
         timeout=DLQ_TIMEOUT_S,
     )
+    DLQ.inc()
     logger.warning(
         "Сообщение отправлено в DLQ: %s[%s], offset %s",
         message.topic,

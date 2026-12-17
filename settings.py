@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     kafka_consumer_group: str = "moderation-worker"
     kafka_client_id: str = "moderation-worker"
 
+    worker_metrics_port: PositiveInt = 8001
+
     # Redis
     redis_host: str = "localhost"
     redis_port: PositiveInt = 6379

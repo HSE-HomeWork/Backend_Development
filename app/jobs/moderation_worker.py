@@ -14,7 +14,7 @@ from aiokafka.errors import (  # type: ignore[import-untyped]
 
 from app.db.connection_pq import workers_postgres_pool
 from app.infra.kafka import consumer, producer
-from app.jobs.moderation_dlq import DLQ_REQUEST_TIMEOUT_MS
+from app.jobs import moderation_dlq, worker_metrics
 from app.jobs.moderation_handler import ModerationHandler
 from app.repository import announcements, cache, moderation
 
@@ -78,7 +78,7 @@ async def main() -> None:
             cache.prediction_cache() as storage,
             producer.get_kafka_producer(
                 idempotent=False,
-                request_timeout_ms=DLQ_REQUEST_TIMEOUT_MS,
+                request_timeout_ms=moderation_dlq.DLQ_REQUEST_TIMEOUT_MS,
             ) as kafka_producer,
             consumer.get_moderation_consumer() as kafka_consumer,
         ):
@@ -102,4 +102,5 @@ async def main() -> None:
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
+    worker_metrics.start_server()
     asyncio.run(main())

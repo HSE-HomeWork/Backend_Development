@@ -133,13 +133,30 @@ class ModerationRepository:
                 item_id, [row["task_id"] for row in rows]
             )
 
+    async def is_pending(self, event: TaskEventIdentity) -> bool:
+        """Отсекает повтор до вызова модели."""
+        async with self.pool.acquire(
+            timeout=ACQUIRE_TIMEOUT
+        ) as connection:
+            status = await connection.fetchval(
+                """
+                SELECT status FROM moderation_results
+                WHERE task_id = $1 AND item_id = $2
+                """,
+                event.task_id,
+                event.item_id,
+            )
+        if status is None:
+            raise RecordNotFoundError
+        return status == ModerationStatus.PENDING
+
     async def process_event(
         self,
         event: TaskEventIdentity,
-        operation: Callable[
-            [Connection], Awaitable[ModerationOutcome]
-        ],
-    ) -> None:
+        outcome: ModerationOutcome,
+        publish_failure: Callable[[], Awaitable[None]]
+        | None = None,
+    ) -> float | None:
         """Атомарно фиксирует обработку события и итог задачи."""
         async with (
             self.pool.acquire(
@@ -148,17 +165,21 @@ class ModerationRepository:
             connection.transaction(),
         ):
             if not await self._claim_event(connection, event):
-                return
+                return None
 
-            outcome = await operation(connection)
-            await connection.execute(
+            if publish_failure is not None:
+                await publish_failure()
+            duration = await connection.fetchval(
                 """
                 UPDATE moderation_results
                 SET status = $2,
                     is_violation = $3,
                     error_message = $4,
-                    processed_at = NOW()
+                    processed_at = clock_timestamp()
                 WHERE task_id = $1
+                RETURNING EXTRACT(
+                    EPOCH FROM processed_at - created_at
+                )::double precision
                 """,
                 event.task_id,
                 outcome.status,
@@ -166,6 +187,7 @@ class ModerationRepository:
                 outcome.error_message,
             )
             await self.cache.delete_result(event.task_id)
+            return float(duration)
 
     async def _claim_event(
         self, connection: Connection, event: TaskEventIdentity

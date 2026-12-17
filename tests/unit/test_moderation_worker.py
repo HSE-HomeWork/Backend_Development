@@ -14,6 +14,7 @@ from app.models.constants import (
     MODERATION_DLQ_TOPIC,
     MODERATION_REQUESTS_TOPIC,
 )
+from tests.metrics import sample
 
 
 @pytest.mark.parametrize(
@@ -32,8 +33,11 @@ async def test_retry_limit(
     monkeypatch.setattr(moderation_retry, "sleep", AsyncMock())
     operation = AsyncMock(side_effect=TimeoutError)
 
+    metric = "moderation_retries_total"
+    before = sample(metric)
     failure = await moderation_retry.handle_with_retry(operation)
 
+    assert sample(metric) - before == operation.await_count - 1
     assert failure is not None
     assert (failure.attempts, operation.await_count) == (3, 3)
 
@@ -87,6 +91,7 @@ async def test_offset_depends_on_dlq(
 
     handler.producer.send_and_wait.side_effect = publish
 
+    before = sample("moderation_dlq_total")
     if dlq_ok:
         await moderation_worker.consume_messages(
             consumer, handler, stop_requested
@@ -98,3 +103,4 @@ async def test_offset_depends_on_dlq(
                 consumer, handler, stop_requested
             )
         consumer.commit.assert_not_awaited()
+    assert sample("moderation_dlq_total") - before == int(dlq_ok)
