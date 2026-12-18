@@ -26,6 +26,21 @@ class OutboxRepository:
 
     pool: asyncpg.Pool
 
+    async def backlog(self) -> tuple[int, float]:
+        """Число и возраст неопубликованных событий."""
+        async with self.pool.acquire(
+            timeout=ACQUIRE_TIMEOUT
+        ) as connection:
+            row = await connection.fetchrow(
+                """
+                SELECT COUNT(*),
+                       EXTRACT(EPOCH FROM
+                           NOW() - MIN(created_at))
+                FROM outbox WHERE published_at IS NULL
+                """
+            )
+        return row[0], float(row[1] or 0)
+
     @asynccontextmanager
     async def transaction(
         self,

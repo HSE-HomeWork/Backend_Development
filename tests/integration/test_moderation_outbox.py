@@ -67,3 +67,19 @@ async def test_relay_publishes_pending_event(
             created_at=row["created_at"],
         ).model_dump(mode="json"),
     )
+
+
+@pytest.mark.integration
+async def test_backlog_excludes_published(
+    pool: Pool, item_id: int, cache: PredictionCache
+) -> None:
+    """После публикации обнуляются размер и возраст очереди."""
+    await ModerationRepository(pool, cache).create_task(
+        item_id, uuid4()
+    )
+    repository = OutboxRepository(pool)
+    count, age = await repository.backlog()
+    assert count == 1
+    assert age > 0
+    await publish_batch(repository, AsyncMock())
+    assert await repository.backlog() == (0, 0)

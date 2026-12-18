@@ -5,11 +5,18 @@ import logging
 
 from aiokafka import AIOKafkaProducer  # type: ignore[import-untyped]
 from aiokafka.errors import KafkaError  # type: ignore[import-untyped]
+from prometheus_client import Gauge, start_http_server
 
 from app.db.connection_pq import workers_postgres_pool
 from app.infra.kafka.producer import get_kafka_producer
 from app.repository.outbox import OutboxRepository
 
+UNPUBLISHED = Gauge("outbox_unpublished", "Unpublished events")
+OLDEST_AGE = Gauge(
+    "outbox_oldest_unpublished_age_seconds",
+    "Age of oldest unpublished event",
+)
+METRICS_PORT = 8002
 BATCH_SIZE = 100
 POLL_INTERVAL_S = 2.5
 RECONNECT_INTERVAL_S = 2.5
@@ -64,26 +71,41 @@ async def _publish_forever(
             await asyncio.sleep(POLL_INTERVAL_S)
 
 
+async def _observe_backlog(repository: OutboxRepository) -> None:
+    while True:
+        count, age = await repository.backlog()
+        UNPUBLISHED.set(count)
+        OLDEST_AGE.set(age)
+        await asyncio.sleep(POLL_INTERVAL_S)
+
+
+async def _run_relay(repository: OutboxRepository) -> None:
+    while True:
+        try:
+            async with get_kafka_producer() as producer:
+                logger.info("Relay запущен")
+                await _publish_forever(repository, producer)
+        except KafkaError as error:
+            logger.warning(
+                "Ошибка Kafka (%s), повтор через %s секунд",
+                error,
+                RECONNECT_INTERVAL_S,
+            )
+            await asyncio.sleep(RECONNECT_INTERVAL_S)
+
+
 async def main() -> None:
-    """Запускаем цикл, который публикует события в Kafka."""
-    async with workers_postgres_pool() as pool:
+    """Обновляет метрики даже при переподключении к Kafka."""
+    async with (
+        workers_postgres_pool() as pool,
+        asyncio.TaskGroup() as group,
+    ):
         repository = OutboxRepository(pool=pool)
-
-        while True:
-            try:
-                async with get_kafka_producer() as producer:
-                    logger.info("Relay запущен")
-                    await _publish_forever(repository, producer)
-
-            except KafkaError as error:
-                logger.warning(
-                    "Ошибка Kafka (%s), повтор через %s секунд",
-                    error,
-                    RECONNECT_INTERVAL_S,
-                )
-                await asyncio.sleep(RECONNECT_INTERVAL_S)
+        group.create_task(_observe_backlog(repository))
+        group.create_task(_run_relay(repository))
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
+    start_http_server(METRICS_PORT)
     asyncio.run(main())
