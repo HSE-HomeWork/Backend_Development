@@ -1,0 +1,14 @@
+include:
+  - path: docker/compose.yaml
+    project_directory: .
+
+services:
+  k6:
+    image: grafana/k6:0.54.0
+    profiles: ["load"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      BASE_URL: http://host.docker.internal:8000
+    volumes:
+      - ./load:/scripts:ro
