@@ -1,100 +1,55 @@
-# Backend Avito
-
-## ID - 320671
+# Backend Avito · 320671
 
 ## Запуск
 
-Нужны uv и Docker Compose с поддержкой `include`.
-Из корня проекта поднимаем PostgreSQL, Redis, Redpanda, Prometheus и Grafana, создаём топики и накатываем миграции.
+Из корня проекта, нужны uv и Docker Compose с поддержкой `include`.
 
 ```bash
 bash docker/setup.sh
-```
-
-В отдельных терминалах запускаем API, relay и воркер.
-
-```bash
+# Дальше каждый процесс в отдельном терминале
 uv run --locked fastapi dev app/main.py --host 0.0.0.0
 uv run --locked python -m app.jobs.outbox_relay
 KAFKA_CLIENT_ID=worker-1 uv run --locked python -m app.jobs.moderation_worker
 ```
 
-Swagger — <http://localhost:8000/docs>, Redpanda Console — <http://localhost:8080>.
+[Swagger](http://localhost:8000/docs) · [Redpanda](http://localhost:8080) · [Grafana](http://localhost:3000/d/moderation/moderation) · [Prometheus](http://localhost:9090/targets)
 
-## Проверка
+`bash docker/demo.sh` создаёт задачу и печатает URL результата.
+`uv run --locked pytest` запускает все тесты, `-m "not integration"` исключает контейнеры.
 
-```bash
-bash docker/demo.sh
-```
+## Таймауты и кэш
 
-Скрипт создаёт объявление, вызывает `POST /async_predict` и печатает URL для `GET /moderation_result/{task_id}`.
+- Модель отвечает за 0,1–6 с. После 3 с API возвращает 503. У воркера до трёх попыток.
+- Redis ждём 150 мс. При сбое GET или SET обращаемся к PostgreSQL.
+- Соединение с БД ждём до 500 мс. API и воркер освобождают его до вызова модели.
+  Иначе по закону Литтла при 100 промахах/с и задержке 175 мс понадобилось бы 17,5 соединений при пуле 10.
+- `/health/live` всегда отдаёт 200. `/health/ready` без БД отдаёт 503, без Redis — 200 и `degraded`.
 
-## Кэш и закрытие объявления
-
-Дважды вызовите `GET /simple_predict?item_id=1` для открытого объявления.
-Задержка модели задаётся через `MODEL_DELAY_MIN_S` (0,1 с) и `MODEL_DELAY_MAX_S` (6 с).
-По умолчанию `MODEL_FAILURE_RATE=0`, но `MODEL_TIMEOUT_S=3` ограничивает ожидание.
-Поэтому при промахе возможен 503. Можно отправить задачу через `/async_predict`.
-Воркер повторяет временные сбои до трёх попыток. Успешное решение кэшируется.
-Для `GET /moderation_result/1` ключ строится по номеру задачи. Воркер удаляет
-старый статус при завершении задачи. TTL обоих ключей по умолчанию составляет 300 с.
-
-Посмотреть ключи можно из корня проекта. Подставьте свои `item_id` и `task_id` вместо единиц.
-
-```bash
-docker compose exec redis redis-cli
-```
-
-```redis
-GET moderation:item:1
-TTL moderation:item:1
-GET moderation:task:1
-```
-
-`POST /close` с JSON `{"item_id": 1}` закрывает объявление, удаляет результаты из PostgreSQL
-и ключи из Redis. Повторное закрытие также возвращает 204. После закрытия
-`/simple_predict`, `/async_predict` и запросы прежних результатов возвращают 404.
-
-## Метрики и отказы
-
-[Prometheus](http://localhost:9090/targets) опрашивает API (:8000), воркер (:8001)
-и relay (:8002) каждые 5 секунд. [Grafana](http://localhost:3000/d/moderation/moderation)
-подхватывает дашборд при старте. Доступ администратора анонимный, порт открыт только локально.
-
-- `/health/live` всегда отдаёт 200. `/health/ready` отдаёт 503 без PostgreSQL и 200
-  со статусом `degraded` без Redis.
-- Redis ждём 150 мс. При сбое GET или SET работаем через БД. Проверка —
-  `docker compose stop redis`, запрос к `/simple_predict`, `docker compose start redis`.
-  Кэш восстанавливается без перезапуска API. Ошибка DEL по-прежнему откатывает `/close`.
-- Пул PostgreSQL ждём до 500 мс, затем отдаём 503. API и воркер освобождают
-  соединение до вызова модели. По закону Литтла при 100 промахах/с и задержке
-  175 мс понадобилось бы в среднем 17,5 соединений при размере пула 10.
+Ключи `moderation:item:1` и `moderation:task:1` живут 300 с.
+`POST /close` с телом `{"item_id":1}` удаляет результаты и ключи.
+Повторное закрытие возвращает 204, чтение — 404. Ошибка DEL откатывает закрытие.
 
 ## Нагрузочное тестирование
 
-**Один процесс выдержал 900 RPS в двух прогонах по 30 секунд.** На 1000 RPS
-один прогон прошёл [SLO](SLO.md), минутный дал 825 RPS и p99 1,91 с.
+**Один процесс выдержал 900 RPS в двух прогонах по 30 с.**
+На 1000 RPS минутный прогон нарушил [SLO](SLO.md) по задержке.
 
-После `bash docker/setup.sh` перезапустите API в нагрузочном профиле.
-Скрипт добавляет 1000 объявлений в тестовую БД и сохраняет ID в `load/items.json`.
+Создайте 1000 объявлений в тестовой БД и перезапустите API.
 
 ```bash
 uv run --locked python -m scripts.seed
 MODEL_DELAY_MIN_S=0.05 MODEL_DELAY_MAX_S=0.3 MODEL_FAILURE_RATE=0 uv run --locked uvicorn app.main:app --host 0.0.0.0 --no-access-log
 ```
 
-Во втором терминале запустите k6. Первый прогон — на пустом тестовом Redis
-(`FLUSHDB` только в выделенной БД), второй — на тех же ID без очистки.
+Во втором терминале запустите k6 дважды на тех же ID. Первый раз с пустым Redis, второй — без очистки.
 
 ```bash
 docker compose run --rm k6 run -e RATE=300 -e DURATION=30s /scripts/k6.js
 ```
 
-19.12.2026, Intel Core 7 240H, Uvicorn, Python 3.14.7, пулы по 10 соединений, TTL 300 с.
-Docker Engine был недоступен. k6 0.54.0, PostgreSQL 14.25, Redis 6.0.16,
-Prometheus 2.54.1 и Grafana 11.1.4 запускались на хосте. В Compose — PostgreSQL 16 и Redis 8.6.
-
-Задержки в мс. Пропуски — итерации, которые k6 не успел начать.
+19.12.2026 · Core 7 240H · Python 3.14 · пулы по 10 соединений.
+Docker был недоступен. Замеры локальные, k6 0.54, PostgreSQL 14 и Redis 6.
+Задержки в мс.
 
 | Кэш | RATE | Секунды | RPS | p50 | p95 | p99 | Ошибки | Hit ratio | Пропуски |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -107,54 +62,30 @@ Prometheus 2.54.1 и Grafana 11.1.4 запускались на хосте. В C
 | тёплый | 1500 | 30 | 843,13 | 1695,09 | 2270,65 | 2744,06 | 0,079% | 100% | 18526 |
 | тёплый | 1000 | 60 | 825,37 | 928,91 | 1684,70 | 1914,98 | 0,165% | 100% | 9713 |
 
-При 300 RPS прогрев снизил p99 с 283 до 2,54 мс. При RATE=1500 процесс занял
-около одного ядра, в обработке было до 1491 запроса. Пул Redis исчерпался
-(`MaxConnectionsError`), ошибки кэша достигли 165/с. Из 26 474 запросов
-22 780 обслужил кэш. Grafana считает `hit / (hit + miss)` только по успешным
-чтениям, поэтому показывает 100% даже при ошибках.
+При RATE=1500 API занял около ядра, пул Redis исчерпался (`MaxConnectionsError`).
+В обработке было до 1491 запроса. Hit ratio исключает ошибки чтения, поэтому даже при 165 ошибках/с видны 100%.
 
-![Нагрузка API и ошибки Redis в Grafana](src/moderation_load.png)
+![Нагрузка API и ошибки Redis](src/moderation_load.png)
 
 ### Проверка алерта
 
-На отдельном стенде с пустой историей Prometheus запустите API и k6 в разных терминалах.
-TTL в одну секунду нужен, чтобы запросы доходили до модели.
+На чистом Prometheus перезапустите API и повторите тест. Короткий TTL увеличит число вызовов модели.
 
 ```bash
 MODEL_DELAY_MIN_S=0.05 MODEL_DELAY_MAX_S=0.3 MODEL_FAILURE_RATE=0.2 REDIS_TTL_SECONDS=1 uv run --locked uvicorn app.main:app --host 0.0.0.0 --no-access-log
 docker compose run --rm k6 run -e RATE=20 -e DURATION=105s /scripts/k6.js
 ```
 
-421 ответ 5xx из 2101. [SimplePredictErrorBudgetBurn](http://localhost:9090/alerts)
-перешёл в `firing`. k6 ожидаемо завершился с ошибкой.
+421 ответ 5xx из 2101. [SimplePredictErrorBudgetBurn](http://localhost:9090/alerts) перешёл в `firing`.
 
 ![Алерт в Prometheus](src/simple_predict_alert.png)
 
-## Бонус
+## Kafka и аудит
 
-К первому воркеру добавляем ещё два в отдельных терминалах.
+Для [трёх партиций](src/screenshots_of_redpanda.jpg) запустите ещё два воркера
+с разными `KAFKA_CLIENT_ID` и `WORKER_METRICS_PORT` (8011 и 8012).
+Kafka сохраняет порядок событий по `item_id`.
 
-```bash
-WORKER_METRICS_PORT=8011 KAFKA_CLIENT_ID=worker-2 uv run --locked python -m app.jobs.moderation_worker
-WORKER_METRICS_PORT=8012 KAFKA_CLIENT_ID=worker-3 uv run --locked python -m app.jobs.moderation_worker
-```
-
-В [Consumer Groups](http://localhost:8080/groups/moderation-worker) партиции `0`, `1` и `2` достались `worker-1`, `worker-2` и `worker-3`.
-
-![Распределение партиций moderation-worker](src/screenshots_of_redpanda.jpg)
-
-События с одним `item_id` попадают в одну партицию, поэтому воркер читает их в порядке записи в Kafka.
-
-## Аудит и cron
-
-Ответ на вопрос вот из первой части ДЗ - при перезапуске запись в аудит может потеряться, потому что `BackgroundTasks` живёт в памяти API. Задачу и outbox сохраняем в БД одной транзакцией, поэтому relay подхватит событие после перезапуска.
-
-Для мониторинга и очистки создаём `logs/` и подставляем путь к проекту в [crontab.example](app/jobs/crontab.example).
-
-## Тесты
-
-```bash
-uv run --locked pytest
-uv run --locked pytest -m "not integration"
-uv run --locked pytest -m integration
-```
+При рестарте API может потерять аудит из `BackgroundTasks`.
+Задача и outbox сохраняются одной транзакцией, relay продолжит публикацию после рестарта.
+Для [cron](app/jobs/crontab.example) создайте `logs/` и укажите путь к проекту.
