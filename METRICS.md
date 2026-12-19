@@ -3,6 +3,8 @@
 - Модель отвечает за 0,1–6 с. После 3 с API возвращает 503. У воркера до трёх попыток.
 - Redis ждём 150 мс. При сбое GET или SET обращаемся к PostgreSQL.
 - Соединение с БД ждём до 500 мс. API и воркер освобождают его до вызова модели.
+  По закону Литтла при 100 промахах кэша в секунду и средней задержке модели 175 мс
+  одно только ожидание заняло бы в среднем 100 × 0,175 = 17,5 соединений. В пуле их 10.
 
 ## Нагрузочное тестирование
 
@@ -36,6 +38,10 @@ docker compose run --rm k6 run -e RATE=300 -e DURATION=30s /scripts/k6.js
 | тёплый | 1500 | 30 | 843,13 | 1695,09 | 2270,65 | 2744,06 | 0,079% | 100% | 18526 |
 | тёплый | 1000 | 60 | 825,37 | 928,91 | 1684,70 | 1914,98 | 0,165% | 100% | 9713 |
 
+При `RATE=1500` API загрузил примерно одно ядро. В обработке одновременно было до 1491 запроса.
+В клиентском пуле Redis закончились соединения (`MaxConnectionsError`), и часть запросов пошла в БД и модель.
+Из 26 474 запросов кэш обслужил 22 780. В формулу `hit / (hit + miss)` ошибки чтения не входят, поэтому на графике 100%.
+
 ![Нагрузка API и ошибки Redis](src/moderation_load.png)
 
 ## Проверка алерта
@@ -43,12 +49,15 @@ docker compose run --rm k6 run -e RATE=300 -e DURATION=30s /scripts/k6.js
 Для проверки используйте Prometheus с пустой историей. Запустите API и k6 в разных терминалах. Короткий TTL увеличит число вызовов модели.
 
 ```bash
-MODEL_DELAY_MIN_S=0.05
-MODEL_DELAY_MAX_S=0.3
-MODEL_FAILURE_RATE=0.2
-REDIS_TTL_SECONDS=1
+export MODEL_DELAY_MIN_S=0.05
+export MODEL_DELAY_MAX_S=0.3
+export MODEL_FAILURE_RATE=0.2
+export REDIS_TTL_SECONDS=1
 
 uv run --locked uvicorn app.main:app --host 0.0.0.0 --no-access-log
+```
+
+```bash
 docker compose run --rm k6 run -e RATE=20 -e DURATION=105s /scripts/k6.js
 ```
 
