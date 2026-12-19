@@ -13,6 +13,7 @@ from fastapi import (
 
 from app.api.dependencies import (
     get_announcement_repository,
+    get_model,
     get_moderation_repository,
 )
 from app.models.constants import MAX_POSTGRES_ID
@@ -27,20 +28,24 @@ from app.schemas.moderation import (
     TaskDataResponse,
 )
 from app.service import moderation as moderation_service
+from app.service.bulkhead import ModelGate
 from app.service.prediction_audit import write_prediction
 
 PREDICT_PATH = "/predict"
 SIMPLE_PREDICT_PATH = "/simple_predict"
 
+Model = Annotated[ModelGate, Depends(get_model)]
 router = APIRouter()
 
 
 @router.post(PREDICT_PATH)
 async def predict(
-    user_in: AnnoncePredict, background_tasks: BackgroundTasks
+    user_in: AnnoncePredict,
+    background_tasks: BackgroundTasks,
+    model: Model,
 ) -> bool:
     """Предсказание для юзера."""
-    result = await moderation_service.predict(
+    result = await model(
         verify=user_in.is_verified_seller,
         image_number=user_in.images_qty,
     )
@@ -57,16 +62,14 @@ async def predict(
 async def simple_predict(
     params: Annotated[AnnonceId, Query()],
     background_tasks: BackgroundTasks,
+    model: Model,
     repository: Annotated[
         AnnonceRepository,
         Depends(get_announcement_repository),
     ],
 ) -> bool:
     """Предсказание по id объвления."""
-    result = await moderation_service.simple_predict(
-        announce_id=params.item_id,
-        repository=repository,
-    )
+    result = await repository.predict(params.item_id, model)
     background_tasks.add_task(
         write_prediction,
         item_id=params.item_id,

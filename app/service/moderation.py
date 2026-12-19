@@ -6,9 +6,6 @@ from uuid import uuid4
 
 from prometheus_client import Counter, Histogram
 
-from app.repository.announcements import (
-    AnnonceRepository,
-)
 from app.repository.moderation import ModerationRepository
 from settings import get_settings
 
@@ -55,14 +52,6 @@ async def predict(verify: bool, image_number: int) -> bool:
             "ok" if allowed else "violation"
         ).inc()
         return allowed
-
-
-async def simple_predict(
-    announce_id: int,
-    repository: AnnonceRepository,
-) -> bool:
-    """Проверка объявления."""
-    return await repository.predict(announce_id, predict)
 
 
 async def async_predict(

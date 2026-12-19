@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.service import moderation
+from app.service import bulkhead, moderation
 from settings import Settings
 
 pytest_plugins = (
@@ -29,5 +29,8 @@ def model_settings(monkeypatch: pytest.MonkeyPatch) -> Settings:
     )
     monkeypatch.setattr(
         moderation, "get_settings", lambda: settings
+    )
+    monkeypatch.setattr(
+        bulkhead, "get_settings", lambda: settings
     )
     return settings

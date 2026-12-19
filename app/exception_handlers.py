@@ -11,6 +11,7 @@ from app.repository.exceptions import (
     RecordNotFoundError,
     RecordRequirementNotFoundError,
 )
+from app.service.bulkhead import ModelBusy
 
 DETAIL = "detail"
 DATABASE_ERROR_STATUSES = MappingProxyType(
@@ -56,11 +57,14 @@ async def database_exception_handler(
 
 
 async def model_exception_handler(
-    _request: Request, _exc: Exception
+    _request: Request, exc: Exception
 ) -> JSONResponse:
     """Предлагает клиенту поставить задачу в очередь."""
     return JSONResponse(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        headers={"Retry-After": "1"}
+        if isinstance(exc, ModelBusy)
+        else None,
         content={
             DETAIL: "Сбой модели. Используйте /async_predict."
         },

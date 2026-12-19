@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     model_failure_rate: float = Field(default=0, ge=0, le=1)
     model_timeout_s: PositiveFloat = 3
 
+    model_max_concurrency: NonNegativeInt = 32
+    model_queue_timeout_s: PositiveFloat = 0.05
+
     # Kafka
     kafka_bootstrap: str = "localhost:9092"
     kafka_consumer_group: str = "moderation-worker"

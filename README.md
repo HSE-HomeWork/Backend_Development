@@ -36,6 +36,33 @@ bash docker/demo.sh
 - [METRICS.md](METRICS.md) — таймауты, запуск k6, результаты и скриншоты.
 - [SLO.md](SLO.md) — цели, бюджет ошибок и PromQL.
 
+## Бонус 1. Ограничение модели
+
+`/predict` и `/simple_predict` делят 32 слота. После 50 мс ожидания API возвращает
+503 с `Retry-After: 1`. Метрики — `model_in_flight` и `model_rejected_total`.
+Попадания в кэш и воркер слоты не занимают.
+
+[Тест k6](load/bulkhead.js) на `/simple_predict` — 1100 RPS, 12 с, 360 клиентов.
+Запускал локально на одном ядре для API, с пустым Redis перед каждым прогоном.
+
+| Лимит | p99 HTTP 200 | Ошибки | Пропуски k6 | Восстановление |
+|---|---:|---:|---:|---:|
+| Нет | 985 мс | 7,53% | 1016 | 304 мс |
+| 32 | 373 мс | 66,56% | 0 | 253 мс |
+
+Восстановление — время до трёх последовательных ответов 200 за ≤400 мс каждый.
+С лимитом p99 уложился в SLO, но API отклонил две трети запросов. Пропуски k6 в долю ошибок не входят.
+
+После [подготовки данных](METRICS.md#нагрузочное-тестирование) запустите API с лимитом 0, затем 32.
+
+```bash
+export MODEL_DELAY_MIN_S=0.05 MODEL_DELAY_MAX_S=0.3 MODEL_FAILURE_RATE=0
+export REDIS_TTL_SECONDS=1 MODEL_QUEUE_TIMEOUT_S=0.05
+MODEL_MAX_CONCURRENCY=0 uv run --locked uvicorn app.main:app --host 0.0.0.0 --no-access-log
+```
+
+Во втором терминале для каждого прогона выполните `docker compose run --rm k6 run /scripts/bulkhead.js`.
+
 ## Кэш и закрытие объявления
 
 При повторном запросе `GET /simple_predict?item_id=1` успешное решение берём из Redis.
