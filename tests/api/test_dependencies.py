@@ -1,10 +1,8 @@
 """Поведение API при недоступности зависимостей."""
 
-from asyncio import timeout
 from unittest.mock import AsyncMock
 
 import pytest
-from asyncpg import Pool
 from fastapi import status
 from httpx import AsyncClient
 from redis.asyncio import Redis
@@ -12,6 +10,8 @@ from redis.exceptions import (
     ConnectionError as RedisConnectionError,
 )
 
+from app.service import moderation
+from settings import Settings
 from tests.metrics import sample
 
 
@@ -39,15 +39,34 @@ async def test_redis_failure(
 
 
 @pytest.mark.integration
-async def test_exhausted_pool(
-    client: AsyncClient, pool: Pool, item_id: int
+async def test_timeout_not_cached(
+    client: AsyncClient,
+    item_id: int,
+    model_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """При занятом пуле запрос завершается до освобождения."""
-    async with pool.acquire(), pool.acquire(), timeout(2):
-        response = await client.get(
-            "/simple_predict", params={"item_id": item_id}
+    """После таймаута повторный запрос заново вызывает модель."""
+    params = {"item_id": item_id}
+    settings = model_settings.model_copy(
+        update={
+            "model_delay_min_s": 0.05,
+            "model_delay_max_s": 0.05,
+            "model_timeout_s": 0.01,
+        }
+    )
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            moderation, "get_settings", lambda: settings
+        )
+        failed = await client.get(
+            "/simple_predict", params=params
         )
     assert (
-        response.status_code
-        == status.HTTP_503_SERVICE_UNAVAILABLE
+        failed.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+    )
+    before = sample("model_predictions_total", result="ok")
+    await client.get("/simple_predict", params=params)
+    assert (
+        sample("model_predictions_total", result="ok") - before
+        == 1
     )

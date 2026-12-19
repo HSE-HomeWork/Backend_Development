@@ -114,6 +114,6 @@ async def prediction_cache() -> AsyncGenerator[PredictionCache]:
 
 
 def _decode[T](
-    raw: bytes | None, adapter: TypeAdapter[T]
+    raw: bytes | str | None, adapter: TypeAdapter[T]
 ) -> T | None:
     return None if raw is None else adapter.validate_json(raw)

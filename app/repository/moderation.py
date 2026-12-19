@@ -138,7 +138,7 @@ class ModerationRepository:
         async with self.pool.acquire(
             timeout=ACQUIRE_TIMEOUT
         ) as connection:
-            status = await connection.fetchval(
+            status: str | None = await connection.fetchval(
                 """
                 SELECT status FROM moderation_results
                 WHERE task_id = $1 AND item_id = $2

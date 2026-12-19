@@ -1,5 +1,6 @@
 """HTTP-контракт чтения результата модерации."""
 
+from asyncio import timeout
 from uuid import uuid4
 
 import pytest
@@ -78,3 +79,16 @@ async def test_invalid_moderation_task(
     """Различает отсутствие задачи и ошибку валидации."""
     response = await client.get(f"{RESULT_PATH}/{task_id}")
     assert response.status_code == expected
+
+
+@pytest.mark.integration
+async def test_exhausted_pool(
+    client: AsyncClient, pool: Pool
+) -> None:
+    """При занятом пуле запрос завершается до освобождения."""
+    async with pool.acquire(), pool.acquire(), timeout(2):
+        response = await client.get(f"{RESULT_PATH}/1")
+    assert (
+        response.status_code
+        == status.HTTP_503_SERVICE_UNAVAILABLE
+    )

@@ -22,9 +22,9 @@ class Settings(BaseSettings):
     postgres_user: str
     postgres_password: str
 
-    model_delay_min_s: float = Field(0.1, ge=0)
-    model_delay_max_s: float = Field(6, ge=0)
-    model_failure_rate: float = Field(0, ge=0, le=1)
+    model_delay_min_s: float = Field(default=0.1, ge=0)
+    model_delay_max_s: float = Field(default=6, ge=0)
+    model_failure_rate: float = Field(default=0, ge=0, le=1)
     model_timeout_s: PositiveFloat = 3
 
     # Kafka

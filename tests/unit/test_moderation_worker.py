@@ -14,6 +14,7 @@ from app.models.constants import (
     MODERATION_DLQ_TOPIC,
     MODERATION_REQUESTS_TOPIC,
 )
+from app.service.moderation import ModelError
 from tests.metrics import sample
 
 
@@ -26,12 +27,14 @@ def test_backoff_range(attempt: int, expected: float) -> None:
     assert expected <= delay <= expected + 0.25
 
 
+@pytest.mark.parametrize("error", [TimeoutError, ModelError])
 async def test_retry_limit(
     monkeypatch: pytest.MonkeyPatch,
+    error: type[Exception],
 ) -> None:
-    """После трёх таймаутов задача готова для DLQ."""
+    """После трёх сбоев задача готова для DLQ."""
     monkeypatch.setattr(moderation_retry, "sleep", AsyncMock())
-    operation = AsyncMock(side_effect=TimeoutError)
+    operation = AsyncMock(side_effect=error)
 
     metric = "moderation_retries_total"
     before = sample(metric)

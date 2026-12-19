@@ -1,10 +1,9 @@
 """Жизнеспособность процесса и готовность принимать трафик."""
 
-from asyncpg import InterfaceError, PostgresError
 from fastapi import APIRouter, Request, Response, status
 from redis.exceptions import RedisError
 
-from app.db.connection_pq import ACQUIRE_TIMEOUT
+from app.db.connection_pq import postgres_ready
 
 STATUS = "status"
 router = APIRouter(prefix="/health")
@@ -22,14 +21,7 @@ async def ready(
 ) -> dict[str, str]:
     """PostgreSQL обязателен, без Redis можно работать."""
     state = request.app.state
-    try:
-        async with state.pool.acquire(
-            timeout=ACQUIRE_TIMEOUT
-        ) as connection:
-            await connection.fetchval(
-                "SELECT 1", timeout=ACQUIRE_TIMEOUT
-            )
-    except (OSError, PostgresError, InterfaceError):
+    if not await postgres_ready(state.pool):
         response.status_code = (
             status.HTTP_503_SERVICE_UNAVAILABLE
         )

@@ -40,3 +40,21 @@ async def workers_postgres_pool() -> AsyncGenerator[
         max_size=MAX_SIZE,
     ) as pool:
         yield pool
+
+
+async def postgres_ready(pool: asyncpg.Pool) -> bool:
+    """Ограничивает ожидание соединения и самого запроса."""
+    try:
+        async with pool.acquire(
+            timeout=ACQUIRE_TIMEOUT
+        ) as connection:
+            await connection.fetchval(
+                "SELECT 1", timeout=ACQUIRE_TIMEOUT
+            )
+    except (
+        OSError,
+        asyncpg.PostgresError,
+        asyncpg.InterfaceError,
+    ):
+        return False
+    return True
