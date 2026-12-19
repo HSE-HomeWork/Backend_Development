@@ -43,10 +43,15 @@ docker compose run --rm k6 run -e RATE=300 -e DURATION=30s /scripts/k6.js
 Для проверки используйте Prometheus с пустой историей. Запустите API и k6 в разных терминалах. Короткий TTL увеличит число вызовов модели.
 
 ```bash
-MODEL_DELAY_MIN_S=0.05 MODEL_DELAY_MAX_S=0.3 MODEL_FAILURE_RATE=0.2 REDIS_TTL_SECONDS=1 uv run --locked uvicorn app.main:app --host 0.0.0.0 --no-access-log
+MODEL_DELAY_MIN_S=0.05
+MODEL_DELAY_MAX_S=0.3
+MODEL_FAILURE_RATE=0.2
+REDIS_TTL_SECONDS=1
+
+uv run --locked uvicorn app.main:app --host 0.0.0.0 --no-access-log
 docker compose run --rm k6 run -e RATE=20 -e DURATION=105s /scripts/k6.js
 ```
 
-421 ответ 5xx из 2101. [SimplePredictErrorBudgetBurn](http://localhost:9090/alerts) перешёл в `firing`.
+[SimplePredictErrorBudgetBurn](http://localhost:9090/alerts) перешёл в `firing`.
 
 ![Алерт в Prometheus](src/simple_predict_alert.png)
