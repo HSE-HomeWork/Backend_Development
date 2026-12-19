@@ -5,6 +5,8 @@ import logging
 from datetime import UTC, datetime
 from pathlib import Path
 
+from app.tracing import TRACE_ID
+
 AUDIT_PATH = Path("logs/predictions.jsonl")
 
 logger = logging.getLogger(__name__)
@@ -14,7 +16,8 @@ def write_prediction(
     *, item_id: int, result: bool, endpoint: str
 ) -> None:
     """Дописывает решение модерации в журнал аудита."""
-    entry = {
+    entry: dict[str, object] = {
+        "trace_id": TRACE_ID.get(),
         "timestamp": datetime.now(UTC).isoformat(),
         "item_id": item_id,
         "result": result,

@@ -12,6 +12,7 @@ from app.repository.cache import PredictionCache
 from app.repository.moderation import ModerationRepository
 from app.repository.outbox import OutboxRepository
 from app.schemas.events import TaskRequestEvent
+from app.tracing import trace
 
 
 @pytest.mark.integration
@@ -38,9 +39,10 @@ async def test_relay_publishes_pending_event(
 ) -> None:
     """Проверяет payload и пропуск опубликованного события."""
     event_id = uuid4()
-    task_id = await ModerationRepository(
-        pool=pool, cache=cache
-    ).create_task(item_id, event_id)
+    with trace("relay-test"):
+        task_id = await ModerationRepository(
+            pool=pool, cache=cache
+        ).create_task(item_id, event_id)
     repository = OutboxRepository(pool=pool)
     producer = AsyncMock()
 
@@ -60,12 +62,13 @@ async def test_relay_publishes_pending_event(
     producer.send_and_wait.assert_awaited_once_with(
         MODERATION_REQUESTS_TOPIC,
         key=str(item_id),
+        headers=[("trace_id", b"relay-test")],
         value=TaskRequestEvent(
             event_id=event_id,
             task_id=task_id,
             item_id=item_id,
             created_at=row["created_at"],
-        ).model_dump(mode="json"),
+        ).model_dump(mode="json", exclude_none=True),
     )
 
 

@@ -6,7 +6,12 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 
-from app.api.metrics import METRICS_PATH, metrics, observe_http
+from app.api.metrics import (
+    METRICS_PATH,
+    metrics,
+    observe_http,
+    server_error,
+)
 from app.api.router import router as main_router
 from app.db import lifespan_postgres_pool
 from app.exception_handlers import (
@@ -18,6 +23,7 @@ from app.exception_handlers import (
 from app.repository.cache import prediction_cache
 from app.repository.exceptions import DatabaseError
 from app.service.moderation import ModelError
+from app.tracing import configure_logging
 
 
 @asynccontextmanager
@@ -51,8 +57,10 @@ def create_app() -> FastAPI:
     app.add_exception_handler(
         TimeoutError, timeout_exception_handler
     )
+    app.add_exception_handler(Exception, server_error)
     app.include_router(main_router)
     return app
 
 
+configure_logging()
 app = create_app()

@@ -1,5 +1,6 @@
 """RED-метрики HTTP без идентификаторов в метках."""
 
+import logging
 from time import perf_counter
 
 from fastapi import Request, Response, status
@@ -12,6 +13,10 @@ from prometheus_client import (
 )
 from starlette.middleware.base import RequestResponseEndpoint
 
+from app.tracing import trace
+
+logger = logging.getLogger("api")
+REQUEST_ID = "X-Request-ID"
 METRICS_PATH = "/metrics"
 EXCLUDED = (METRICS_PATH, "/health/live", "/health/ready")
 REQUESTS = Counter(
@@ -61,6 +66,17 @@ def metrics() -> Response:
 async def observe_http(
     request: Request, call_next: RequestResponseEndpoint
 ) -> Response:
+    """Передаёт идентификатор запроса в логи и ответ."""
+    with trace(request.headers.get(REQUEST_ID)) as trace_id:
+        request.state.trace_id = trace_id
+        response = await _observe(request, call_next)
+        response.headers[REQUEST_ID] = trace_id
+        return response
+
+
+async def _observe(
+    request: Request, call_next: RequestResponseEndpoint
+) -> Response:
     """После маршрутизации берёт шаблон пути из ASGI scope."""
     if request.url.path in EXCLUDED:
         return await call_next(request)
@@ -83,7 +99,20 @@ async def observe_http(
 def _record(request: Request, code: int, started: float) -> None:
     route = request.scope.get("route")
     path = getattr(route, "path", "unmatched")
+    logger.info("%s %s %s", request.method, path, code)
     REQUESTS.labels(request.method, path, code).inc()
     DURATION.labels(request.method, path).observe(
         perf_counter() - started
+    )
+
+
+async def server_error(
+    request: Request, _exc: Exception
+) -> Response:
+    """Сохраняет X-Request-ID при необработанной ошибке."""
+    return Response(
+        "Internal Server Error",
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        media_type="text/plain",
+        headers={REQUEST_ID: request.state.trace_id},
     )

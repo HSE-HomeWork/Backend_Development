@@ -16,6 +16,7 @@ from app.schemas.events import (
     TaskEventIdentity,
     TaskRequestEvent,
 )
+from app.tracing import TRACE_ID
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +61,7 @@ class ModerationRepository:
                 task_id=row["task_id"],
                 item_id=item_id,
                 created_at=row["created_at"],
+                trace_id=TRACE_ID.get(),
             )
             await connection.execute(
                 insert_event,

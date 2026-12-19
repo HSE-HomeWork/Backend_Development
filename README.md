@@ -9,14 +9,15 @@
 
 ```bash
 bash docker/setup.sh
+mkdir -p logs
 ```
 
 В отдельных терминалах запускаем API, relay и воркер.
 
 ```bash
-uv run --locked fastapi dev app/main.py --host 0.0.0.0
-uv run --locked python -m app.jobs.outbox_relay
-KAFKA_CLIENT_ID=worker-1 uv run --locked python -m app.jobs.moderation_worker
+uv run --locked uvicorn app.main:app --host 0.0.0.0 --no-access-log 2>>logs/api.log
+uv run --locked python -m app.jobs.outbox_relay 2>>logs/relay.log
+KAFKA_CLIENT_ID=worker-1 uv run --locked python -m app.jobs.moderation_worker 2>>logs/worker.log
 ```
 
 Swagger — <http://localhost:8000/docs>, Redpanda Console — <http://localhost:8080>.
@@ -62,6 +63,25 @@ MODEL_MAX_CONCURRENCY=0 uv run --locked uvicorn app.main:app --host 0.0.0.0 --no
 ```
 
 Во втором терминале для каждого прогона выполните `docker compose run --rm k6 run /scripts/bulkhead.js`.
+
+## Бонус 2. Сквозной trace_id
+
+Для открытого объявления с `item_id=1` выполните запрос и после обработки проверьте логи.
+
+```bash
+curl -i http://localhost:8000/async_predict -H 'X-Request-ID: hw6-demo' \
+  -H 'Content-Type: application/json' -d '{"item_id":1}'
+grep -hF hw6-demo logs/{api,relay,worker}.log
+```
+
+```jsonl
+{"trace_id": "hw6-demo", "level": "INFO", "logger": "api", "message": "POST /async_predict 200"}
+{"trace_id": "hw6-demo", "level": "INFO", "logger": "outbox_relay", "message": "Опубликована задача 1"}
+{"trace_id": "hw6-demo", "level": "INFO", "logger": "moderation_worker", "message": "Обработано сообщение 0"}
+```
+
+Без `X-Request-ID` API создаёт ID сам и возвращает его в заголовке ответа.
+Relay берёт `trace_id` из outbox и передаёт в заголовке Kafka. В метрики ID не попадает.
 
 ## Кэш и закрытие объявления
 

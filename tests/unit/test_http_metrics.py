@@ -55,7 +55,9 @@ def test_exception_releases_gauge() -> None:
         raise RuntimeError
 
     before = requests("/broken", "500")
-    client = TestClient(app, raise_server_exceptions=False)
-    client.get("/broken")
+    response = TestClient(
+        app, raise_server_exceptions=False
+    ).get("/broken", headers={"X-Request-ID": "failed"})
+    assert response.headers["X-Request-ID"] == "failed"
     assert requests("/broken", "500") - before == 1
     assert (observed, sample(IN_FLIGHT) - active) == ([1], 0)

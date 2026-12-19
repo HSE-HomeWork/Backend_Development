@@ -68,6 +68,7 @@ async def test_offset_depends_on_dlq(
                     key=b"1",
                     value=payload,
                     offset=42,
+                    headers=[],
                 )
             ],
         }

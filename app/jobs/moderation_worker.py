@@ -12,20 +12,24 @@ from aiokafka.errors import (  # type: ignore[import-untyped]
     IllegalStateError,
 )
 
+from app import tracing
 from app.db.connection_pq import workers_postgres_pool
 from app.infra.kafka import consumer, producer
-from app.jobs import moderation_dlq, worker_metrics
-from app.jobs.moderation_handler import ModerationHandler
+from app.jobs import (
+    moderation_dlq,
+    moderation_handler,
+    worker_metrics,
+)
 from app.repository import announcements, cache, moderation
 
 POLL_TIMEOUT_MS = 500
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("moderation_worker")
 
 
 async def consume_messages(
     kafka_consumer: aiokafka.AIOKafkaConsumer,
-    handler: ModerationHandler,
+    handler: moderation_handler.ModerationHandler,
     stop_requested: asyncio.Event,
 ) -> None:
     """Подтверждает обработанное сообщение."""
@@ -37,10 +41,21 @@ async def consume_messages(
             continue
         partition, messages = next(iter(records.items()))
         message = messages[0]
-        await handler.process_message(message)
-        await _commit_offset(
-            kafka_consumer, partition, message.offset
-        )
+        with tracing.trace(_read_trace(message.headers)):
+            await handler.process_message(message)
+            logger.info(
+                "Обработано сообщение %s", message.offset
+            )
+            await _commit_offset(
+                kafka_consumer, partition, message.offset
+            )
+
+
+def _read_trace(
+    headers: list[tuple[str, bytes | None]],
+) -> str | None:
+    raw = dict(headers).get(tracing.KAFKA_HEADER)
+    return raw.decode("ascii", errors="replace") if raw else None
 
 
 async def _commit_offset(
@@ -84,7 +99,7 @@ async def main() -> None:
         ):
             await consume_messages(
                 kafka_consumer,
-                ModerationHandler(
+                moderation_handler.ModerationHandler(
                     repository=moderation.ModerationRepository(
                         pool=pool, cache=storage
                     ),
@@ -101,6 +116,6 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
+    tracing.configure_logging()
     worker_metrics.start_server()
     asyncio.run(main())

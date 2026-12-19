@@ -25,3 +25,4 @@ class TaskRequestEvent(TaskEventIdentity):
     """Запрос на модерацию объявления."""
 
     created_at: datetime
+    trace_id: str | None = None

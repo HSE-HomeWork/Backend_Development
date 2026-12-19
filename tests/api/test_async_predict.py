@@ -47,6 +47,7 @@ async def test_async_predict_enqueues_task(
         task_id=row["task_id"],
         item_id=row["item_id"],
         created_at=row["created_at"],
+        trace_id=response.headers["X-Request-ID"],
     )
 
 

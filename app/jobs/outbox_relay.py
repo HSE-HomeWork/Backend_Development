@@ -7,9 +7,10 @@ from aiokafka import AIOKafkaProducer  # type: ignore[import-untyped]
 from aiokafka.errors import KafkaError  # type: ignore[import-untyped]
 from prometheus_client import Gauge, start_http_server
 
+from app import tracing
 from app.db.connection_pq import workers_postgres_pool
 from app.infra.kafka.producer import get_kafka_producer
-from app.repository.outbox import OutboxRepository
+from app.repository.outbox import OutboxEvent, OutboxRepository
 
 UNPUBLISHED = Gauge("outbox_unpublished", "Unpublished events")
 OLDEST_AGE = Gauge(
@@ -22,6 +23,23 @@ POLL_INTERVAL_S = 2.5
 RECONNECT_INTERVAL_S = 2.5
 
 logger = logging.getLogger("outbox_relay")
+
+
+async def _publish(
+    event: OutboxEvent, producer: AIOKafkaProducer
+) -> None:
+    with tracing.trace(event.payload.trace_id) as trace_id:
+        await producer.send_and_wait(
+            event.topic,
+            key=event.key,
+            headers=[(tracing.KAFKA_HEADER, trace_id.encode())],
+            value=event.payload.model_dump(
+                mode="json", exclude={"trace_id"}
+            ),
+        )
+        logger.info(
+            "Опубликована задача %s", event.payload.task_id
+        )
 
 
 async def publish_batch(
@@ -43,11 +61,7 @@ async def publish_batch(
 
         for event in events:
             # Сохраняем порядок публикации событий одной пачки.
-            await producer.send_and_wait(  # noqa: WPS476
-                event.topic,
-                key=event.key,
-                value=event.payload.model_dump(mode="json"),
-            )
+            await _publish(event, producer)  # noqa: WPS476
             published_ids.append(event.id)
 
         await repository.mark_published(
@@ -106,6 +120,6 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
+    tracing.configure_logging()
     start_http_server(METRICS_PORT)
     asyncio.run(main())
